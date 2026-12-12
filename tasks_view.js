@@ -1,0 +1,32 @@
+export const ENDPOINT = "https://sawa-owner-tasks-qr4p4ojpcq-dt.a.run.app";
+
+const owners = new Map([["koma", "こま"], ["suma", "すま"]]);
+const states = new Map([["open", "未着手"], ["doing", "作業中"], ["done", "済"]]);
+
+function hasFields(value, fields) {
+  return value !== null && typeof value === "object" && !Array.isArray(value) &&
+    Reflect.ownKeys(value).length === fields.length && fields.every(key => Object.hasOwn(value, key));
+}
+
+export function parseTasks(payload) {
+  if (!hasFields(payload, ["tasks"]) || !Array.isArray(payload.tasks) || payload.tasks.length > 200) return null;
+  const tasks = [];
+  for (const item of payload.tasks) {
+    if (!hasFields(item, ["id", "owner", "state"])) return null;
+    const {id, owner, state} = item;
+    if (typeof id !== "string" || id.length < 1 || id.length > 64 || /[^A-Za-z0-9_-]/.test(id) ||
+        !owners.has(owner) || !states.has(state)) return null;
+    tasks.push({id, owner, state});
+  }
+  return tasks;
+}
+
+export function rowsFor(tasks) {
+  return tasks.map(({id, owner, state}) => [id, owners.get(owner), states.get(state)]);
+}
+
+export function messageFor(status) {
+  if (status === 401 || status === 403) return "一覧の閲覧を許可されていません。";
+  if (status === 503) return "今は一覧を読めません。";
+  return "今は一覧を利用できません。";
+}

@@ -3,29 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>こまとすまのタスク</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'unsafe-inline'; frame-src https://sawa-roreki.firebaseapp.com https://accounts.google.com; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://sawa-roreki.firebaseapp.com https://sawa-owner-tasks-qr4p4ojpcq-dt.a.run.app; base-uri 'none'; form-action 'none'">
+<title>こまとすまのやりとり</title>
 <style>
-body { margin: 0; background: #f6f8f7; color: #20352f; font: 1rem/1.6 sans-serif; }
-main { max-width: 38rem; margin: 3rem auto; padding: 0 1rem; }
-h1 { font-size: clamp(1.5rem, 5vw, 2rem); }
-table { width: 100%; border-collapse: collapse; background: white; }
-th, td { padding: .7rem 1rem; text-align: left; border-bottom: 1px solid #c6d5ce; }
-th { background: #e1ece6; }
-td { overflow-wrap: anywhere; white-space: pre-wrap; }
-</style>
+:root {color-scheme:light dark;font:100%/1.65 system-ui,sans-serif}
+main {max-width:34rem;margin:auto;padding:1rem}
+button,input {font:inherit;min-height:44px;box-sizing:border-box}
+button {padding:.35rem .8rem}
+input {display:block;margin:.5rem 0;width:10rem}
+table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left} th,td{padding:.4rem;border-bottom:1px solid currentColor;vertical-align:top;overflow-wrap:anywhere} th:nth-child(2),th:last-child{width:4.4rem} #list{margin:1.1rem 0} </style>
 </head>
-<body>
-<main>
-<h1>こまとすまのタスク</h1>
-<p>この一覧は架空データです。</p>
-<table>
-<thead><tr><th scope="col">タスク番号</th><th scope="col">状態</th></tr></thead>
-<tbody>
-<tr><td>T1</td><td>未着手</td></tr>
-<tr><td>T2</td><td>作業中</td></tr>
-<tr><td>T3</td><td>済</td></tr>
-</tbody>
-</table>
-</main>
-</body>
+<body><main>
+<p><a href="../">a2 に戻る</a></p>
+<h1>こまとすまのやりとり</h1>
+<p>一覧には番号・担当・状態が表示されます。</p>
+<button id="start" type="button" disabled>Google でログイン</button>
+<form id="factor" hidden>
+<label for="code">沢用の認証アプリの6桁</label>
+<input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+<button type="submit">確認</button>
+<button id="cancel" type="button">取り消す</button>
+</form>
+<section id="list" hidden aria-labelledby="list-title"><h2 id="list-title">やりとり一覧</h2><table><thead><tr><th scope="col">番号</th><th scope="col">担当</th><th scope="col">状態</th></tr></thead><tbody id="rows"></tbody></table><button id="close-list" type="button">閉じる</button></section>
+<p id="status" role="status">ログイン機能を読み込んでいます。ボタンが有効にならない場合はSafariで開き直してください。</p>
+</main><script type="module" src="./auth.js"></script></body>
 </html>

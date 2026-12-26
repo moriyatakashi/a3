@@ -61,7 +61,7 @@ function loadReadMark(u){readThrough=0;readKey=u?.uid?"a3-bbs-001-read:"+u.uid:"
 function saveReadMark(n){readThrough=Math.max(readThrough,n);if(readKey)try{localStorage.setItem(readKey,String(readThrough))}catch{}}
 function checkFolds(){for(const p of posts.querySelectorAll("p.fold")){const b=p.nextElementSibling;if(!b)continue;b.hidden=!mobile.matches||(!p.classList.contains("expanded")&&p.scrollHeight<=p.clientHeight+1)}}
 const exportBtn=$("export");let autoExport=new URL(location.href).searchParams.get("export")==="1";
-function render(){const valid=!!user; login.hidden=valid;login.disabled=busy;logout.hidden=!valid;refresh.hidden=!valid;logout.disabled=busy;refresh.disabled=busy;board.hidden=!ready;submit.disabled=!ready||busy||uncertain||next>1000;exportBtn.hidden=!ready;exportBtn.disabled=busy||!ready;checkJump(); if(ready)scheduleLayout();}
+function render(){const valid=!!user; login.hidden=valid;login.disabled=busy;logout.hidden=!valid;refresh.hidden=!valid;logout.disabled=busy;refresh.disabled=busy;board.hidden=!ready;submit.disabled=!ready||busy||uncertain||next>1000;exportBtn.hidden=!ready;exportBtn.disabled=busy||!ready;$("jumpLatest").disabled=busy||!ready;checkJump(); if(ready)scheduleLayout();}
 function report(s){status.textContent=s}
 function ensureUser(u,e){if(auth.currentUser!==u||epoch!==e)throw Error("signed-out")}
 function postData(number,kind,author,body){return {number,kind,author,body,createdAt:serverTimestamp()}}
@@ -116,7 +116,15 @@ window.addEventListener("resize",scheduleLayout);
 window.addEventListener("scroll",checkJump,{passive:true});
 form.addEventListener("focusin",checkJump);form.addEventListener("focusout",()=>requestAnimationFrame(checkJump));
 board.querySelector('nav a[href="#p1"]').addEventListener("click",()=>{if(ready&&location.hash==="#p1"){templatesOpen=true;draw();document.getElementById("p1")?.scrollIntoView({block:"start"})}});
-$("jumpLatest").addEventListener("click",()=>{if(!ready)return;viewMode=defaultView();history.replaceState(null,"","#"+viewMode);draw();document.getElementById("p"+lastPosts.at(-1)?.number)?.scrollIntoView({block:"start"})});
+async function refreshLatest(){
+ if(!ready||busy||!user)return;
+ const u=user,e=epoch;
+ viewMode=defaultView();history.replaceState(null,"","#"+viewMode);
+ await load(u,e);
+ if(epoch!==e||user!==u||!ready)return;
+ document.getElementById("p"+lastPosts.at(-1)?.number)?.scrollIntoView({block:"start"});
+}
+$("jumpLatest").addEventListener("click",refreshLatest);
 $("markRead").addEventListener("click",()=>{const total=lastPosts.at(-1)?.number;if(!ready||!total||!posts.querySelector("#p"+total))return;saveReadMark(total);draw();$("readActions").scrollIntoView({block:"nearest"})});
 function show(list){const fragment=document.createDocumentFragment(),group=document.createElement("section"),templateButton=document.createElement("button");group.className="template-group";group.id="templateGroup";templateButton.type="button";templateButton.className="template-toggle";templateButton.setAttribute("aria-controls",group.id);function syncTemplates(){group.classList.toggle("open",templatesOpen);templateButton.textContent=templatesOpen?"1-5 テンプレを閉じる":"1-5 テンプレを表示";templateButton.setAttribute("aria-expanded",String(templatesOpen))}syncTemplates();templateButton.addEventListener("click",()=>{templatesOpen=!templatesOpen;syncTemplates();scheduleLayout()});if(list.some(p=>p.number<=5)){fragment.append(templateButton,group)}let boundary=false;for(const p of list){if(!boundary&&readThrough>=5&&p.number>readThrough&&p.number>5){const line=document.createElement("div");line.className="read-line";const skipped=p.number-readThrough-1;line.textContent=skipped>0?"未読 "+readThrough+"番の次から（"+skipped+"件は上の表示切替で確認）":"ここから未読";fragment.append(line);boundary=true;}const art=document.createElement("article");art.id="p"+p.number;
  const header=document.createElement("header"), n=document.createElement("span"), who=document.createElement("b"), time=document.createElement("time"), reply=document.createElement("button"), text=document.createElement("p");

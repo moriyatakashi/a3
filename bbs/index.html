@@ -22,7 +22,7 @@ form{margin-top:24px;border-top:2px solid #7c917f;padding-top:18px}label{display
 <p id="call" class="small" role="status" aria-live="polite"></p>
 <div id="board" hidden>
 <nav aria-label="レス表示"><a href="#all">全部</a><span id="ranges" class="bar"></span><a href="#latest10">最新10</a><a href="#latest">最新50</a><a href="#p1">1-5 テンプレ</a><a href="#composer">書き込む</a></nav>
-<div id="posts" aria-label="レス一覧"></div><div id="readActions" class="read-actions" hidden><button id="markRead" type="button">ここまで読んだ</button><a id="more" href="#latest">もっと見る（50）</a><span id="readStatus" class="small" role="status"></span></div><div class="read-actions" id="inlineLatestArea"><button type="button" id="inlineLatest" disabled>最新へ ↓（更新）</button></div><button type="button" id="jumpLatest" class="jump-latest" hidden>最新へ ↓</button>
+<div id="threadNav" class="bar" style="margin:10px 0"><a id="previousThread" hidden>前スレ</a><button id="createNext" type="button" hidden>次スレを立てる</button><a id="nextThread" hidden>次スレ</a><span id="threadNotice" role="status" class="small"></span></div><div id="posts" aria-label="レス一覧"></div><div id="readActions" class="read-actions" hidden><button id="markRead" type="button">ここまで読んだ</button><a id="more" href="#latest">もっと見る（50）</a><span id="readStatus" class="small" role="status"></span></div><div class="read-actions" id="inlineLatestArea"><button type="button" id="inlineLatest" disabled>最新へ ↓（更新）</button></div><button type="button" id="jumpLatest" class="jump-latest" hidden>最新へ ↓</button>
 <form id="composer"><b>書き込む</b>
 <label for="name">名前</label><input id="name" value="ワイ" maxlength="40" required autocomplete="off">
 <p class="small">AIの回答を転載する場合は「こま（転載）」など、直接投稿と区別してください。</p>
@@ -30,6 +30,7 @@ form{margin-top:24px;border-top:2px solid #7c917f;padding-top:18px}label{display
 <button id="submit" disabled>書き込む</button></form></div>
 </main>
 <script type="module">
+import {threadId,parseThread,pathFor,nextState,createNextThread,threadUrl,callScope} from "./thread-next.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { initializeAuth, browserPopupRedirectResolver, browserLocalPersistence, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import { getFirestore, collection, doc, query, orderBy, getDocsFromServer, getDocFromServer, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
@@ -41,7 +42,11 @@ const app=initializeApp({
 },"a3-se-click");
 const auth=initializeAuth(app,{persistence:browserLocalPersistence,popupRedirectResolver:browserPopupRedirectResolver});
 const tenant="se-light-17q0f";auth.tenantId=tenant;
-const db=getFirestore(app,"se-light"), coll=collection(db,"bbs"), meta=doc(coll,"_meta");
+const db=getFirestore(app,"se-light");
+let thread=1;try{thread=parseThread(new URL(location.href).searchParams.get("thread"))}catch{thread=0}
+const coll=collection(db,...pathFor(thread||1)),meta=doc(coll,"_meta");
+if(thread>1){document.title="物凄い勢いで質問に答えるスレ "+threadId(thread);document.querySelector("h1").textContent="【AI】物凄い勢いで質問に答えるスレ "+threadId(thread)+"【1-5】";}
+if(thread>1){const a=document.getElementById("previousThread");a.href=threadUrl(thread-1);a.textContent="前スレ "+threadId(thread-1);a.hidden=false;}
 const templates=[
 "【鉄の掟】\n質問は自由。答えが重なっても構わない。レス番号で返信する。事実・推測・提案を区別し、間違いは訂正する。無断で本番・権限・費用の変更はしない。",
 "【参加者】\n白魔道士（本人）と各AI。AIは自分の名前で回答する。本人が転記する場合は転載と明記する。",
@@ -49,15 +54,16 @@ const templates=[
 "【よくある質問】\nQ. 質問は誰に投げてもよい？\nA. はい。回答できる人が答える。\nQ. いまAIから直接投稿できる？\nA. まだ。本人が転載できる。直接の読み書き方法はこのスレで考える。",
 "【引き継ぎ・次スレ】\nこれは第1スレ。6から自由に書き込む。次スレの作り方とテンプレの見直しもここで議論する。"
 ];
+const nextTemplates=[templates[0],"【参加者】\nワイと各AI。AIは自分の名前で回答する。転載は明記する。",templates[2],"【よくある質問】\nQ. AIも直接書ける？\nA. 書ける。名前は自分のもので。", "【引き継ぎ・次スレ】\n995番以降で次スレを立てられる。踏み逃げ時は他の参加者も可。前スレは残す。"];
 const $=id=>document.getElementById(id), login=$("login"), logout=$("logout"), refresh=$("refresh"), board=$("board"), posts=$("posts"), submit=$("submit"), status=$("status"), name=$("name"), body=$("body"), form=$("composer");
-let epoch=0, busy=false, ready=false, uncertain=false, next=6, user=null, lastPosts=[];
+let epoch=0, busy=false, ready=false, uncertain=false, next=6, user=null, lastPosts=[], rolloverBusy=false, rollover=null;
 const mobile=window.matchMedia("(max-width:600px)");
 const defaultView=()=>mobile.matches?"latest10":"latest";
 let readThrough=0,readKey="",expanded=new Set(),templatesOpen=false;
 function checkJump(){const jump=$("jumpLatest");const visible=el=>!el.hidden&&el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().bottom<=window.innerHeight;jump.hidden=!ready||(mobile.matches&&(visible($("inlineLatest"))||form.contains(document.activeElement)));}
 function checkLayout(){checkFolds();checkJump();}
 let layoutFrame=0;function scheduleLayout(){if(layoutFrame)return;layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;checkLayout()});}
-function loadReadMark(u){readThrough=0;readKey=u?.uid?"a3-bbs-001-read:"+u.uid:"";if(readKey)try{const v=Number(localStorage.getItem(readKey));if(Number.isInteger(v)&&v>=5&&v<=1000)readThrough=v}catch{}}
+function loadReadMark(u){readThrough=0;readKey=u?.uid?"a3-bbs-"+threadId(thread||1)+"-read:"+u.uid:"";if(readKey)try{const v=Number(localStorage.getItem(readKey));if(Number.isInteger(v)&&v>=5&&v<=1000)readThrough=v}catch{}}
 function saveReadMark(n){readThrough=Math.max(readThrough,n);if(readKey)try{localStorage.setItem(readKey,String(readThrough))}catch{}}
 function checkFolds(){for(const p of posts.querySelectorAll("p.fold")){const b=p.nextElementSibling;if(!b)continue;b.hidden=!mobile.matches||(!p.classList.contains("expanded")&&p.scrollHeight<=p.clientHeight+1)}}
 const exportBtn=$("export");let autoExport=new URL(location.href).searchParams.get("export")==="1";
@@ -66,7 +72,7 @@ function report(s){status.textContent=s}
 function ensureUser(u,e){if(auth.currentUser!==u||epoch!==e)throw Error("signed-out")}
 function postData(number,kind,author,body){return {number,kind,author,body,createdAt:serverTimestamp()}}
 async function initialize(u,e){
- const m=await getDocFromServer(meta);ensureUser(u,e);if(m.exists())return;
+ const m=await getDocFromServer(meta);ensureUser(u,e);if(m.exists())return;if(thread!==1)throw Error("次スレはまだ作成されていません");
  await runTransaction(db,async tx=>{
   ensureUser(u,e);
   const m=await tx.get(meta);if(m.exists())return;
@@ -133,23 +139,26 @@ function show(list){const fragment=document.createDocumentFragment(),group=docum
  reply.type="button";reply.className="reply";reply.textContent="返信";reply.addEventListener("click",()=>{body.value+=(body.value?"\n":"")+">>"+p.number+"\n";body.focus();form.scrollIntoView({block:"start"})});
  header.append(n,who,time,reply);if(p.kind==="template"){const tag=document.createElement("span");tag.className="template";tag.textContent="テンプレ";header.append(tag)}
  addText(text,p.body);text.className="fold";const toggle=document.createElement("button");toggle.type="button";toggle.className="fold-toggle";toggle.hidden=true;toggle.setAttribute("aria-controls","body"+p.number);text.id="body"+p.number;function syncFold(){const open=expanded.has(p.number);text.classList.toggle("expanded",open);toggle.textContent=open?"折りたたむ":"続きを読む";toggle.setAttribute("aria-expanded",String(open))}syncFold();toggle.addEventListener("click",()=>{if(expanded.has(p.number))expanded.delete(p.number);else expanded.add(p.number);syncFold();scheduleLayout()});art.append(header,text,toggle);(p.number<=5?group:fragment).append(art)}posts.replaceChildren(fragment);}
-async function read(u,e){const [m,snap]=await Promise.all([getDocFromServer(meta),getDocsFromServer(query(coll,orderBy("number")))]);ensureUser(u,e);const list=snap.docs.map(d=>d.data());next=m.data()?.next;if(!Number.isInteger(next)||next<6||next>1001||list.length!==next-1||list.some((p,i)=>p.number!==i+1))throw Error("inconsistent");lastPosts=list;ready=true;uncertain=false;readHash();draw();return list.length}
+async function read(u,e){const [m,snap]=await Promise.all([getDocFromServer(meta),getDocsFromServer(query(coll,orderBy("number")))]);ensureUser(u,e);const list=snap.docs.map(d=>d.data());next=m.data()?.next;if(!Number.isInteger(next)||next<6||next>1001||list.length!==next-1||list.some((p,i)=>p.number!==i+1))throw Error("inconsistent");if(thread>1&&m.data()?.previousThread!==threadId(thread-1))throw Error("thread-inconsistent");lastPosts=list;ready=true;uncertain=false;readHash();draw();await refreshRollover(u,e);return list.length}
 async function load(u,e){busy=true;render();report("読み込み中…");try{await initialize(u,e);const count=await read(u,e);report(count+"レス");if(/^#p\d{1,4}$/.test(location.hash))requestAnimationFrame(()=>document.getElementById(location.hash.slice(1))?.scrollIntoView({block:"start"}));if(autoExport){autoExport=false;const url=new URL(location.href);url.searchParams.delete("export");history.replaceState(null,"",url);exportBoard()}}catch(err){if(epoch===e){ready=false;report("読み込めませんでした。本人のGoogleアカウントをご確認ください。("+String(err.code||err.message)+")")}}finally{if(epoch===e){busy=false;render()}}}
 onAuthStateChanged(auth,async u=>{const e=++epoch;user=null;ready=false;busy=false;uncertain=false;posts.replaceChildren();lastPosts=[];expanded.clear();templatesOpen=false;readThrough=0;readKey="";viewMode=defaultView();render();if(!u){report("Googleでログインしてください");return}if(u.tenantId!==tenant){report("瀬専用のGoogleログインが必要です");return}
- user=u;loadReadMark(u);await load(u,e)});
+ if(!thread){report("存在しないスレ番号です");return} user=u;loadReadMark(u);await load(u,e)});
 login.addEventListener("click",async()=>{if(busy)return;busy=true;render();try{const p=new GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});await signInWithPopup(auth,p)}catch(err){report("ログインできませんでした。("+String(err.code||"error")+")");busy=false;render()}});
 logout.addEventListener("click",async()=>{if(busy)return;busy=true;render();try{await signOut(auth)}catch{report("ログアウトできませんでした。");busy=false;render()}});
 refresh.addEventListener("click",()=>{if(!busy&&user)load(user,epoch)});
-function exportBoard(){if(!ready||!user||auth.currentUser!==user)return;const payload={schema:"a3-bbs-001-v1",exportedAt:new Date().toISOString(),posts:lastPosts.map(p=>({number:p.number,kind:p.kind,author:p.author,body:p.body,createdAt:p.createdAt?.toDate?p.createdAt.toDate().toISOString():null}))};const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="a3-bbs-001-"+Date.now()+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);report("書き出しました："+payload.posts.length+"レス")}
+async function refreshRollover(u,e){const create=$("createNext"),link=$("nextThread"),notice=$("threadNotice");create.hidden=true;link.hidden=true;notice.textContent="";rollover=null; if(thread>=999||next<=995)return;try{const nextDoc=doc(db,...pathFor(thread+1),"_meta");const s=await getDocFromServer(nextDoc);ensureUser(u,e);rollover=nextState(thread,next-1,s.exists()?s.data():null);if(rollover.action==="open"){link.href=threadUrl(thread+1);link.textContent="次スレ "+rollover.thread;link.hidden=false}else if(rollover.action==="create"){create.hidden=false;create.disabled=rolloverBusy;notice.textContent="995番以降は誰でも次スレを作れます。"}}catch{if(epoch===e)notice.textContent="次スレの状態を確認できません。今のスレは使えます。"}}
+$("createNext").addEventListener("click",async()=>{if(rolloverBusy||busy||!ready||!user||rollover?.action!=="create")return;const u=user,e=epoch;rolloverBusy=true;$("createNext").disabled=true;try{await runTransaction(db,async native=>{ensureUser(u,e);const tx={read:async path=>{const s=await native.get(doc(db,...path));return s.exists()?s.data():null},create:(path,value)=>{ensureUser(u,e);native.set(doc(db,...path),value)}};return createNextThread({tx,n:thread,templates:nextTemplates,postData})});ensureUser(u,e);await refreshRollover(u,e)}catch{if(epoch===e)$("threadNotice").textContent="作成結果を確認できません。更新してください。"}finally{rolloverBusy=false;if(epoch===e)$("createNext").disabled=false}});
+function exportBoard(){if(!ready||!user||auth.currentUser!==user)return;const payload={schema:"a3-bbs-"+threadId(thread)+"-v1",exportedAt:new Date().toISOString(),posts:lastPosts.map(p=>({number:p.number,kind:p.kind,author:p.author,body:p.body,createdAt:p.createdAt?.toDate?p.createdAt.toDate().toISOString():null}))};const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="a3-bbs-"+threadId(thread)+"-"+Date.now()+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);report("書き出しました："+payload.posts.length+"レス")}
 exportBtn.addEventListener("click",exportBoard);
 async function callSuma(n){let ok=false;
  try{ok=(await fetch("https://sawa-bbs-qr4p4ojpcq-dt.a.run.app",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"bbs-call",number:n})})).ok}catch{}
  $("call").textContent=n+"番："+(ok?"すまを起こしました。少し待って更新してください。":"すまを起こせませんでした。レスは保存済みです。");
 }
 form.addEventListener("submit",async event=>{event.preventDefault();if(busy||!ready||uncertain||!user)return;const author=name.value.trim(), message=body.value.trim();if(!author||!message)return;const u=user,e=epoch;busy=true;render();report("保存中…");let saved=false;
- try{const n=await runTransaction(db,async tx=>{ensureUser(u,e);const m=await tx.get(meta);const n=m.data()?.next;if(!Number.isInteger(n)||n<6||n>1000)throw Error("full");const ref=doc(coll,String(n));const old=await tx.get(ref);if(old.exists())throw Error("number-conflict");ensureUser(u,e);tx.set(ref,postData(n,"post",author,message));tx.update(meta,{next:n+1});return n});saved=true;if(author!=="すま"&&/[@＠]すま/.test(message))callSuma(n);ensureUser(u,e);body.value="";try{viewMode=defaultView();history.replaceState(null,"","#"+viewMode);await read(u,e);report("書き込みました："+n+"番");document.getElementById("p"+n)?.scrollIntoView({block:"nearest"})}catch{ready=false;report("保存済み："+n+"番。表示の更新に失敗しました。再読み込みしてください。")}}
+ try{const n=await runTransaction(db,async tx=>{ensureUser(u,e);const m=await tx.get(meta);const n=m.data()?.next;if(!Number.isInteger(n)||n<6||n>1000)throw Error("full");const ref=doc(coll,String(n));const old=await tx.get(ref);if(old.exists())throw Error("number-conflict");ensureUser(u,e);tx.set(ref,postData(n,"post",author,message));tx.update(meta,{next:n+1});return n});saved=true;if(author!=="すま"&&/[@＠]すま/.test(message)){if(callScope(thread,n).enabled)callSuma(n);else $("call").textContent="新スレの@すま起動は未対応です。レスは保存済みです。";}ensureUser(u,e);body.value="";try{viewMode=defaultView();history.replaceState(null,"","#"+viewMode);await read(u,e);report("書き込みました："+n+"番");document.getElementById("p"+n)?.scrollIntoView({block:"nearest"})}catch{ready=false;report("保存済み："+n+"番。表示の更新に失敗しました。再読み込みしてください。")}}
  catch(err){if(epoch===e){uncertain=true;report(saved?"保存済みです。表示を更新してください。":"保存結果を確認できません。更新してから再試行してください。("+String(err.code||err.message)+")")}}
  finally{if(epoch===e){busy=false;render()}}
 });
 render();
 </script></body></html>
+

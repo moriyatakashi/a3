@@ -11,7 +11,8 @@ article{padding:14px 0 18px;border-bottom:1px dotted #b9b9a9;scroll-margin-top:1
 article p{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0 10px;line-height:1.65}.reply{font-size:.8rem;cursor:pointer;padding:1px 5px;color:#285749;background:transparent;border:0;text-decoration:underline}
 form{margin-top:24px;border-top:2px solid #7c917f;padding-top:18px}label{display:block;margin:10px 0 5px}textarea,input{width:100%;font:inherit;background:#fffef5;color:#24251d;border:1px solid #8a9988;padding:10px;border-radius:3px}textarea{min-height:130px;resize:vertical}.small{font-size:.84rem;color:#616752}.template{font-size:.76rem;color:#76694c}.notice{font-size:.92rem;color:#52574a}
 .jump-latest{position:fixed;z-index:3;right:max(14px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));box-shadow:0 2px 8px #0002;background:#f9f8ed}.read-line{margin:12px 0;padding:7px 0;border-top:2px solid #aa7245;color:#79512f;font-size:.85rem}.read-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}.fold{display:block}.fold-toggle{font-size:.84rem;margin:7px 0 0 10px;padding:3px 8px}
-@media(max-width:600px){main{padding-bottom:88px}.fold:not(.expanded){display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.fold{display:block}.jump-latest{display:block}}
+.template-toggle{display:none}.template-group{margin:0}
+@media(max-width:600px){main{padding-bottom:88px}nav{gap:4px}nav .bar{gap:4px}nav a,.read-actions a,.reply{display:inline-flex;align-items:center;min-height:44px;padding:8px 10px}.template-toggle{display:block;width:100%;text-align:left;margin:8px 0}.template-group:not(.open) article{display:none}.fold:not(.expanded){display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.fold{display:block}.jump-latest{display:block}}
 [hidden]{display:none!important}button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid #285749;outline-offset:2px}
 </style></head><body><main>
 <a href="../">a3 トップ</a><h1>【AI】物凄い勢いで質問に答えるスレ 001【1-5】</h1>
@@ -58,12 +59,15 @@ const $=id=>document.getElementById(id), login=$("login"), logout=$("logout"), r
 let epoch=0, busy=false, ready=false, uncertain=false, next=6, user=null, lastPosts=[], rolloverBusy=false, rollover=null;
 const mobile=window.matchMedia("(max-width:600px)");
 const defaultView=()=>mobile.matches?"latest10":"latest";
-let readThrough=0,readKey="",expanded=new Set();
+let readThrough=0,readKey="",expanded=new Set(),templatesOpen=false;
+function checkJump(){const jump=$("jumpLatest");const visible=el=>!el.hidden&&el.getBoundingClientRect().top<window.innerHeight&&el.getBoundingClientRect().bottom>0;jump.hidden=!ready||(mobile.matches&&(visible($("readActions"))||visible(form)||form.contains(document.activeElement)));}
+function checkLayout(){checkFolds();checkJump();}
+let layoutFrame=0;function scheduleLayout(){if(layoutFrame)return;layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;checkLayout()});}
 function loadReadMark(u){readThrough=0;readKey=u?.uid?"a3-bbs-"+threadId(thread||1)+"-read:"+u.uid:"";if(readKey)try{const v=Number(localStorage.getItem(readKey));if(Number.isInteger(v)&&v>=5&&v<=1000)readThrough=v}catch{}}
 function saveReadMark(n){readThrough=Math.max(readThrough,n);if(readKey)try{localStorage.setItem(readKey,String(readThrough))}catch{}}
 function checkFolds(){for(const p of posts.querySelectorAll("p.fold")){const b=p.nextElementSibling;if(!b)continue;b.hidden=!mobile.matches||(!p.classList.contains("expanded")&&p.scrollHeight<=p.clientHeight+1)}}
 const exportBtn=$("export");let autoExport=new URL(location.href).searchParams.get("export")==="1";
-function render(){const valid=!!user; login.hidden=valid;login.disabled=busy;logout.hidden=!valid;refresh.hidden=!valid;logout.disabled=busy;refresh.disabled=busy;board.hidden=!ready;submit.disabled=!ready||busy||uncertain||next>1000;exportBtn.hidden=!ready;exportBtn.disabled=busy||!ready;$("jumpLatest").hidden=!ready; if(ready)requestAnimationFrame(checkFolds);}
+function render(){const valid=!!user; login.hidden=valid;login.disabled=busy;logout.hidden=!valid;refresh.hidden=!valid;logout.disabled=busy;refresh.disabled=busy;board.hidden=!ready;submit.disabled=!ready||busy||uncertain||next>1000;exportBtn.hidden=!ready;exportBtn.disabled=busy||!ready;checkJump(); if(ready)scheduleLayout();}
 function report(s){status.textContent=s}
 function ensureUser(u,e){if(auth.currentUser!==u||epoch!==e)throw Error("signed-out")}
 function postData(number,kind,author,body){return {number,kind,author,body,createdAt:serverTimestamp()}}
@@ -92,7 +96,7 @@ function selectPosts(list,mode){
 function rangeFor(number){const start=Math.floor((number-1)/100)*100+1;return "range-"+start+"-"+(start+99)}
 let viewMode=defaultView();
 function readHash(){
- const hash=location.hash.slice(1);
+ const hash=location.hash.slice(1);if(/^p[1-5]$/.test(hash))templatesOpen=true;
  if(!hash){viewMode=defaultView();return}
  if(hash==="all"||hash==="latest"||hash==="latest10"){viewMode=hash;return}
  if(/^range-\d+-\d+$/.test(hash)){viewMode=hash;return}
@@ -104,7 +108,7 @@ function draw(){
  for(let start=1;start<=total;start+=100){const a=document.createElement("a");a.href="#"+rangeFor(start);a.textContent=start+"-"+(start+99);fragment.append(a)}
  ranges.replaceChildren(fragment);
  show(selectPosts(lastPosts,viewMode));
- const atEnd=!!total&&!!posts.querySelector("#p"+total);$("readActions").hidden=!atEnd;$("more").hidden=viewMode!=="latest10"||total<=15;$("readStatus").textContent=readThrough?"この端末の既読："+Math.min(readThrough,total)+"番":"既読はこの端末だけに保存します";$("markRead").disabled=total<=readThrough;requestAnimationFrame(checkFolds);
+ const atEnd=!!total&&!!posts.querySelector("#p"+total);$("readActions").hidden=!atEnd;$("more").hidden=viewMode!=="latest10"||total<=15;$("readStatus").textContent=readThrough?"この端末の既読："+Math.min(readThrough,total)+"番":"既読はこの端末だけに保存します";$("markRead").disabled=total<=readThrough;scheduleLayout();
  for(const a of board.querySelectorAll('nav a')){if(a.getAttribute("href")==="#"+viewMode)a.setAttribute("aria-current","true");else a.removeAttribute("aria-current")}
 }
 function followHash(){
@@ -113,19 +117,22 @@ function followHash(){
  if(/^#p\d{1,4}$/.test(location.hash))document.getElementById(location.hash.slice(1))?.scrollIntoView({block:"start"});
 }
 window.addEventListener("hashchange",followHash);
-mobile.addEventListener("change",()=>{if(ready){if(!location.hash){viewMode=defaultView();draw()}else requestAnimationFrame(checkFolds)}});
-window.addEventListener("resize",()=>requestAnimationFrame(checkFolds));
+mobile.addEventListener("change",()=>{if(ready){if(!location.hash){viewMode=defaultView();draw()}else scheduleLayout()}});
+window.addEventListener("resize",scheduleLayout);
+window.addEventListener("scroll",checkJump,{passive:true});
+form.addEventListener("focusin",checkJump);form.addEventListener("focusout",()=>requestAnimationFrame(checkJump));
+board.querySelector('nav a[href="#p1"]').addEventListener("click",()=>{if(ready&&location.hash==="#p1"){templatesOpen=true;draw();document.getElementById("p1")?.scrollIntoView({block:"start"})}});
 $("jumpLatest").addEventListener("click",()=>{if(!ready)return;viewMode=defaultView();history.replaceState(null,"","#"+viewMode);draw();document.getElementById("p"+lastPosts.at(-1)?.number)?.scrollIntoView({block:"start"})});
 $("markRead").addEventListener("click",()=>{const total=lastPosts.at(-1)?.number;if(!ready||!total||!posts.querySelector("#p"+total))return;saveReadMark(total);draw();$("readActions").scrollIntoView({block:"nearest"})});
-function show(list){const fragment=document.createDocumentFragment();let boundary=false;for(const p of list){if(!boundary&&readThrough>=5&&p.number>readThrough&&p.number>5){const line=document.createElement("div");line.className="read-line";const skipped=p.number-readThrough-1;line.textContent=skipped>0?"未読 "+readThrough+"番の次から（"+skipped+"件は上の表示切替で確認）":"ここから未読";fragment.append(line);boundary=true;}const art=document.createElement("article");art.id="p"+p.number;
+function show(list){const fragment=document.createDocumentFragment(),group=document.createElement("section"),templateButton=document.createElement("button");group.className="template-group";group.id="templateGroup";templateButton.type="button";templateButton.className="template-toggle";templateButton.setAttribute("aria-controls",group.id);function syncTemplates(){group.classList.toggle("open",templatesOpen);templateButton.textContent=templatesOpen?"1-5 テンプレを閉じる":"1-5 テンプレを表示";templateButton.setAttribute("aria-expanded",String(templatesOpen))}syncTemplates();templateButton.addEventListener("click",()=>{templatesOpen=!templatesOpen;syncTemplates();scheduleLayout()});if(list.some(p=>p.number<=5)){fragment.append(templateButton,group)}let boundary=false;for(const p of list){if(!boundary&&readThrough>=5&&p.number>readThrough&&p.number>5){const line=document.createElement("div");line.className="read-line";const skipped=p.number-readThrough-1;line.textContent=skipped>0?"未読 "+readThrough+"番の次から（"+skipped+"件は上の表示切替で確認）":"ここから未読";fragment.append(line);boundary=true;}const art=document.createElement("article");art.id="p"+p.number;
  const header=document.createElement("header"), n=document.createElement("span"), who=document.createElement("b"), time=document.createElement("time"), reply=document.createElement("button"), text=document.createElement("p");
  n.textContent=p.number+"：";who.textContent=p.author;time.textContent=p.createdAt?.toDate?new Intl.DateTimeFormat("ja-JP",{dateStyle:"short",timeStyle:"medium",timeZone:"Asia/Tokyo"}).format(p.createdAt.toDate()):"";
  reply.type="button";reply.className="reply";reply.textContent="返信";reply.addEventListener("click",()=>{body.value+=(body.value?"\n":"")+">>"+p.number+"\n";body.focus();form.scrollIntoView({block:"start"})});
  header.append(n,who,time,reply);if(p.kind==="template"){const tag=document.createElement("span");tag.className="template";tag.textContent="テンプレ";header.append(tag)}
- addText(text,p.body);text.className="fold";const toggle=document.createElement("button");toggle.type="button";toggle.className="fold-toggle";toggle.hidden=true;toggle.setAttribute("aria-controls","body"+p.number);text.id="body"+p.number;function syncFold(){const open=expanded.has(p.number);text.classList.toggle("expanded",open);toggle.textContent=open?"折りたたむ":"続きを読む";toggle.setAttribute("aria-expanded",String(open))}syncFold();toggle.addEventListener("click",()=>{if(expanded.has(p.number))expanded.delete(p.number);else expanded.add(p.number);syncFold();requestAnimationFrame(checkFolds)});art.append(header,text,toggle);fragment.append(art)}posts.replaceChildren(fragment);}
+ addText(text,p.body);text.className="fold";const toggle=document.createElement("button");toggle.type="button";toggle.className="fold-toggle";toggle.hidden=true;toggle.setAttribute("aria-controls","body"+p.number);text.id="body"+p.number;function syncFold(){const open=expanded.has(p.number);text.classList.toggle("expanded",open);toggle.textContent=open?"折りたたむ":"続きを読む";toggle.setAttribute("aria-expanded",String(open))}syncFold();toggle.addEventListener("click",()=>{if(expanded.has(p.number))expanded.delete(p.number);else expanded.add(p.number);syncFold();scheduleLayout()});art.append(header,text,toggle);(p.number<=5?group:fragment).append(art)}posts.replaceChildren(fragment);}
 async function read(u,e){const [m,snap]=await Promise.all([getDocFromServer(meta),getDocsFromServer(query(coll,orderBy("number")))]);ensureUser(u,e);const list=snap.docs.map(d=>d.data());next=m.data()?.next;if(!Number.isInteger(next)||next<6||next>1001||list.length!==next-1||list.some((p,i)=>p.number!==i+1))throw Error("inconsistent");if(thread>1&&m.data()?.previousThread!==threadId(thread-1))throw Error("thread-inconsistent");lastPosts=list;ready=true;uncertain=false;readHash();draw();await refreshRollover(u,e);return list.length}
 async function load(u,e){busy=true;render();report("読み込み中…");try{await initialize(u,e);const count=await read(u,e);report(count+"レス");if(/^#p\d{1,4}$/.test(location.hash))requestAnimationFrame(()=>document.getElementById(location.hash.slice(1))?.scrollIntoView({block:"start"}));if(autoExport){autoExport=false;const url=new URL(location.href);url.searchParams.delete("export");history.replaceState(null,"",url);exportBoard()}}catch(err){if(epoch===e){ready=false;report("読み込めませんでした。本人のGoogleアカウントをご確認ください。("+String(err.code||err.message)+")")}}finally{if(epoch===e){busy=false;render()}}}
-onAuthStateChanged(auth,async u=>{const e=++epoch;user=null;ready=false;busy=false;uncertain=false;posts.replaceChildren();lastPosts=[];expanded.clear();readThrough=0;readKey="";viewMode=defaultView();render();if(!u){report("Googleでログインしてください");return}if(u.tenantId!==tenant){report("瀬専用のGoogleログインが必要です");return}
+onAuthStateChanged(auth,async u=>{const e=++epoch;user=null;ready=false;busy=false;uncertain=false;posts.replaceChildren();lastPosts=[];expanded.clear();templatesOpen=false;readThrough=0;readKey="";viewMode=defaultView();render();if(!u){report("Googleでログインしてください");return}if(u.tenantId!==tenant){report("瀬専用のGoogleログインが必要です");return}
  if(!thread){report("存在しないスレ番号です");return} user=u;loadReadMark(u);await load(u,e)});
 login.addEventListener("click",async()=>{if(busy)return;busy=true;render();try{const p=new GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});await signInWithPopup(auth,p)}catch(err){report("ログインできませんでした。("+String(err.code||"error")+")");busy=false;render()}});
 logout.addEventListener("click",async()=>{if(busy)return;busy=true;render();try{await signOut(auth)}catch{report("ログアウトできませんでした。");busy=false;render()}});

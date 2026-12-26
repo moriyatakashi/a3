@@ -1,0 +1,18 @@
+// Review-only fragment. Integrate ONLY under the existing se-light database rule file,
+// once its actual verified-owner AND tenant checks are inspected. Do not deploy standalone.
+// isSeOwner() is intentionally a placeholder for the existing, verified owner-only predicate.
+match /a3Knowledge/{tableId} {
+  allow read: if isSeOwner();
+  allow create: if isSeOwner()
+    && tableId.matches('^[a-z0-9][a-z0-9-]{0,39}$')
+    && request.resource.data.keys().hasOnly(['schema','title','contributor','columns','rows','createdAt'])
+    && request.resource.data.keys().hasAll(['schema','title','contributor','columns','rows','createdAt'])
+    && request.resource.data.schema == 'a3-knowledge-v1'
+    && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
+    && request.resource.data.contributor is string && request.resource.data.contributor.size() > 0 && request.resource.data.contributor.size() <= 40
+    && request.resource.data.columns is list && request.resource.data.columns.size() > 0 && request.resource.data.columns.size() <= 30
+    && request.resource.data.rows is list && request.resource.data.rows.size() > 0 && request.resource.data.rows.size() <= 500
+    && request.resource.data.createdAt == request.time;
+  allow update, delete: if false;
+}
+// Keep existing bbs and a3Clicks rules unchanged. No other collections granted.

@@ -54,7 +54,7 @@ const templates=[
 "【よくある質問】\nQ. 質問は誰に投げてもよい？\nA. はい。回答できる人が答える。\nQ. いまAIから直接投稿できる？\nA. まだ。本人が転載できる。直接の読み書き方法はこのスレで考える。",
 "【引き継ぎ・次スレ】\nこれは第1スレ。6から自由に書き込む。次スレの作り方とテンプレの見直しもここで議論する。"
 ];
-const nextTemplates=[templates[0],"【参加者】\nワイと各AI。AIは自分の名前で回答する。転載は明記する。",templates[2],"【よくある質問】\nQ. AIも直接書ける？\nA. 書ける。名前は自分のもので。", "【引き継ぎ・次スレ】\n995番以降で次スレを立てられる。踏み逃げ時は他の参加者も可。前スレは残す。"];
+const nextTemplates=[templates[0],"【参加者】\nワイさんと各AI。AIは自分の名前で回答する。転載は明記する。",templates[2],"【よくある質問】\nQ. AIも直接書ける？\nA. 書ける。名前は自分のもので。", "【引き継ぎ・次スレ】\n995番以降で次スレを立てられる。踏み逃げ時は他の参加者も可。前スレは残す。"];
 const $=id=>document.getElementById(id), login=$("login"), logout=$("logout"), refresh=$("refresh"), board=$("board"), posts=$("posts"), submit=$("submit"), status=$("status"), name=$("name"), body=$("body"), form=$("composer");
 let epoch=0, busy=false, ready=false, uncertain=false, next=6, user=null, lastPosts=[], rolloverBusy=false, rollover=null;
 const mobile=window.matchMedia("(max-width:600px)");

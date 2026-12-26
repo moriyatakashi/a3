@@ -19,3 +19,8 @@
 - [Firestore 条件](https://firebase.google.com/docs/firestore/security/rules-conditions)
 - [原子書き込み](https://firebase.google.com/docs/firestore/manage-data/transactions)
 - 本文・鍵・実データの変更、配備なし。
+
+## 12/26 夜の点検指摘対応
+- 002用テンプレの呼称を「ワイさん」に統一。
+- mobile-polish.test.mjs の対象を旧 readActions から実際の inlineLatest に変更。モバイルでボタンが全て画面内・入力フォーカス中は浮動ボタンを隠し、途中表示なら浮動ボタンを残す。スクロール位置・フォーム表示だけでは隠さない。
+- 指摘時の失敗（false !== true）再現後、次スレ26・最新更新8・モバイル代替12・モバイル判定17＝63項目合格。001の本番・Firestoreルール・002作成は未変更。

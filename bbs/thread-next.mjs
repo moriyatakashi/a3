@@ -28,19 +28,23 @@ export function nextState(n,last,nextMeta){
 // The caller must do all reads before writes in one Firestore transaction. Server rules
 // must independently enforce owner identity, source threshold, exact initial fields and
 // no overwrite. Name strings do not authenticate the 995 poster.
+export function validInitialTemplates(rows){
+  return Array.isArray(rows)&&rows.length===5&&rows.every((r,i)=>r&&r.number===i+1&&r.kind==="template"&&r.author==="テンプレ"&&typeof r.body==="string"&&r.body.trim()&&r.body.length<=4000);
+}
 export async function createNextThread({tx,n,templates,postData}){
+  threadId(n); if(n===999)throw new Error("thread-limit");
   const nextN=n+1, source=pathFor(n), dest=pathFor(nextN);
-  if(!Array.isArray(templates)||templates.length!==5||templates.some(x=>typeof x!=="string"||!x.trim()))throw new Error("templates");
+  if(!Array.isArray(templates)||templates.length!==5||templates.some(x=>typeof x!=="string"||!x.trim()||x.length>4000))throw new Error("templates");
   const sourceMeta=await tx.read([...source,"_meta"]);
   if(!sourceMeta||!Number.isSafeInteger(sourceMeta.next))throw new Error("source-missing");
   const last=sourceMeta.next-1;
   const prior=await tx.read([...source,String(CREATE_AT)]);
-  if(!prior||prior.number!==CREATE_AT)throw new Error("threshold-post");
+  if(!prior||prior.number!==CREATE_AT||prior.kind!=="post")throw new Error("threshold-post");
   const meta=await tx.read([...dest,"_meta"]);
   const decision=nextState(n,last,meta);
-  if(decision.action==="open")return decision;
-  if(decision.action!=="create")throw new Error("early");
+  if(decision.action!=="create"&&decision.action!=="open")throw new Error("early");
   const rows=await Promise.all(templates.map((_,i)=>tx.read([...dest,String(i+1)])));
+  if(decision.action==="open"){if(!validInitialTemplates(rows))throw new Error("next-inconsistent");return decision;}
   if(rows.some(x=>x!==null&&x!==undefined))throw new Error("partial");
   for(let i=0;i<5;i++)tx.create([...dest,String(i+1)],postData(i+1,"template","テンプレ",templates[i]));
   tx.create([...dest,"_meta"],{next:6,previousThread:threadId(n)});

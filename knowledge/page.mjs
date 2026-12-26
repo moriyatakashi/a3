@@ -1,0 +1,25 @@
+import {prepareRecord, csvText,validRecord} from "./csv.mjs";
+const $=id=>document.getElementById(id);
+let backend,active=false,loaded=false,busy=false,preview=null,tables=[],epoch=0;
+function msg(t){$("status").textContent=t}
+function clearPreview(){preview=null;$("preview").hidden=true;$("save").disabled=true}
+function controls(){ $("login").hidden=active;$("logout").hidden=!active;$("workspace").hidden=!active;$("refresh").disabled=busy;$("logout").disabled=busy;$("login").disabled=busy;$("check").disabled=busy||!loaded;$("save").disabled=busy||!preview||!loaded; }
+function table(el,record){el.replaceChildren();const t=document.createElement("table"),h=document.createElement("thead"),hr=document.createElement("tr");for(const c of record.columns){const x=document.createElement("th");x.textContent=c;hr.append(x)}h.append(hr);t.append(h);const b=document.createElement("tbody");for(const row of record.rows){const tr=document.createElement("tr");for(const c of row.cells){const td=document.createElement("td");td.textContent=c;tr.append(td)}b.append(tr)}t.append(b);el.append(t)}
+function renderList(){const list=$("tables");list.replaceChildren();if(!tables.length){const p=document.createElement("p");p.textContent="まだ資料がありません";list.append(p);return}for(const t of tables){const b=document.createElement("button");b.className="table-choice";b.textContent=t.record.title+" ｜ "+t.record.contributor+" ｜ "+t.record.rows.length+"行";b.addEventListener("click",()=>{ $("selected-title").textContent=t.id+" ｜ "+t.record.title+" ｜ "+t.record.contributor;table($("view"),t.record);$("selected").hidden=false;$("download").onclick=()=>{const a=document.createElement("a");const url=URL.createObjectURL(new Blob(["\uFEFF"+csvText(t.record)],{type:"text/csv;charset=utf-8"}));a.href=url;a.download=t.id+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)} });list.append(b)}}
+async function load(current=epoch){const rows=await backend.list();if(!active||current!==epoch)return;if(rows.some(t=>!validRecord(t.record)))throw Error("Unexpected record");tables=rows;loaded=true;renderList();msg(tables.length+"件の資料"+(tables.length===100?"（最新100件）":""))}
+function erase(){tables=[];clearPreview();$("tables").replaceChildren();$("view").replaceChildren();$("selected").hidden=true; $("csv").value="";$("file").value="";$("table-id").value="";$("title").value="";$("contributor").value="";$("preview-table").replaceChildren()}
+async function session(changed){const current=++epoch;active=changed;loaded=false;busy=changed;erase();controls();if(!changed){busy=false;controls();msg("瀬専用Googleログインが必要です");return}try{await load(current)}catch{if(current===epoch){loaded=false;msg("資料を取得できませんでした。権限と通信を確認してください")}}finally{if(current===epoch){busy=false;controls()}}}
+$("login").onclick=async()=>{busy=true;controls();try{await backend.login()}catch{msg("ログインできませんでした")}finally{busy=false;controls()}};
+$("logout").onclick=async()=>{try{await backend.logout()}catch{msg("ログアウトできませんでした")}};
+$("refresh").onclick=async()=>{busy=true;controls();try{await load()}catch{loaded=false;clearPreview();msg("再読込できませんでした")}finally{busy=false;controls()}};
+$("file").onchange=async()=>{clearPreview();const f=$("file").files[0],current=epoch;if(!f||!active||!loaded)return;try{if(f.size>200000)throw Error("CSVが大きすぎます");const value=await f.text();if(current!==epoch||!active)return;$("csv").value=value;msg("CSVを確認してください")}catch(e){msg(e.message)}};
+for(const id of ["table-id","title","contributor","csv"])$(id).oninput=clearPreview;
+$("check").onclick=()=>{if(!active||!loaded||busy)return;try{preview=prepareRecord($("table-id").value,$("title").value,$("contributor").value,$("csv").value);$("preview-title").textContent=preview.id+" ｜ "+preview.record.title+" ｜ "+preview.record.rows.length+"行 × "+preview.record.columns.length+"列";table($("preview-table"),preview.record);$("preview").hidden=false;msg("確認できました。保存はまだです");controls()}catch(e){clearPreview();msg(e.message)}};
+$("save").onclick=async()=>{if(busy||!preview||!active||!loaded)return;let item=preview,current=epoch;busy=true;controls();try{await backend.create(item);if(current!==epoch)return;clearPreview();await load(current);msg("保存しました："+item.id);$("csv").value="";$("file").value=""}catch(e){if(current===epoch){if(e?.message!=="duplicate")loaded=false;msg(e?.message==="duplicate"?"その表IDはすでに存在します。別IDにしてください":"保存の結果を確認できませんでした。再読込してから判断してください");clearPreview()}}finally{if(current===epoch){busy=false;controls()}}};
+if(document.body.dataset.mode==="demo"){
+ const records=new Map([["sample-01",{schema:"a3-knowledge-v1",title:"架空の共通知識",contributor:"AI A",columns:["項目","内容","確度","確認日"],rows:[{cells:["連携","架空のAPIを試験","確認済み","2026-01-01"]},{cells:["課題","再接続の条件","仮説","2026-01-01"]}]}]]);
+ backend={list:async()=>[...records].map(([id,record])=>({id,record})),create:async({id,record})=>{if(records.has(id))throw Error("duplicate");records.set(id,record)},login:async()=>session(true),logout:async()=>session(false)};
+ await session(true);
+}else{
+ try{backend=await import("./firestore.mjs");backend.watch(session)}catch{msg("接続の準備に失敗しました")}
+}

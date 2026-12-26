@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";import test from "node:test";import {parseCsv,prepareRecord,csvText,validRecord} from "./csv.mjs";
+test("plain japanese",()=>assert.deepEqual(parseCsv("項目,内容\n試験,成功"),{columns:["項目","内容"],rows:[{cells:["試験","成功"]}]}));
+test("BOM and CRLF",()=>assert.deepEqual(parseCsv("\uFEFFa,b\r\n1,2\r\n").rows,[{cells:["1","2"]}]));
+test("quoted commas",()=>assert.deepEqual(parseCsv('a,b\n"x,y",z').rows,[{cells:["x,y","z"]}]));
+test("quoted newlines",()=>assert.equal(parseCsv('a,b\n"x\ny",z').rows[0].cells[0],"x\ny"));
+test("escaped quotes",()=>assert.equal(parseCsv('a\n"say ""hello"""').rows[0].cells[0],'say "hello"'));
+test("empty trailing cell",()=>assert.deepEqual(parseCsv("a,b\n1,").rows[0].cells,["1",""]));
+test("bad quote",()=>assert.throws(()=>parseCsv('a\n"x')));
+test("wrong columns",()=>assert.throws(()=>parseCsv("a,b\n1")));
+test("duplicate columns",()=>assert.throws(()=>parseCsv("a,a\n1,2")));
+test("empty header",()=>assert.throws(()=>parseCsv("a,\n1,2")));
+test("header only",()=>assert.throws(()=>parseCsv("a,b")));
+test("bad ID",()=>assert.throws(()=>prepareRecord("../other","t","AI","a\n1")));
+test("valid record",()=>assert.equal(validRecord(prepareRecord("kb-1","資料","こま","a\n1").record),true));
+test("CSV exact round trip",()=>{let p=parseCsv('a,b\n"x,y","z\nq"');assert.deepEqual(parseCsv(csvText(p)),p)});
+test("max rows",()=>assert.throws(()=>parseCsv("a\n"+"1\n".repeat(501))));
+test("max size",()=>assert.throws(()=>parseCsv("a\n"+"a".repeat(200001))));
+test("html is treated as cell text",()=>assert.equal(parseCsv("a\n<script>").rows[0].cells[0],"<script>"));

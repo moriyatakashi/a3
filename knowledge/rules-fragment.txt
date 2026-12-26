@@ -1,0 +1,17 @@
+// Review-only fragment. The current se-light rules already have boardOwner().
+// Insert before final deny-all; preserve all existing rules exactly. Do not deploy standalone.
+match /a3Knowledge/{tableId} {
+  allow read: if boardOwner();
+  allow create: if boardOwner()
+    && tableId.matches('^[a-z0-9][a-z0-9-]{0,39}$')
+    && request.resource.data.keys().hasOnly(['schema','title','contributor','columns','rows','createdAt'])
+    && request.resource.data.keys().hasAll(['schema','title','contributor','columns','rows','createdAt'])
+    && request.resource.data.schema == 'a3-knowledge-v1'
+    && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
+    && request.resource.data.contributor is string && request.resource.data.contributor.size() > 0 && request.resource.data.contributor.size() <= 40
+    && request.resource.data.columns is list && request.resource.data.columns.size() > 0 && request.resource.data.columns.size() <= 30
+    && request.resource.data.rows is list && request.resource.data.rows.size() > 0 && request.resource.data.rows.size() <= 500
+    && request.resource.data.createdAt == request.time;
+  allow update, delete: if false;
+}
+// Existing bbs and a3Clicks remain untouched.

@@ -12,7 +12,7 @@ match /contactBoard/_meta {
   allow create, delete: if false;
 }
 match /contactBoard/{postId} {
-  allow read: if boardOwner() && postId != '_meta';
+  allow read: if boardOwner(); // Owner can already read _meta; collection query must not constrain wildcard.
   allow create: if boardOwner() && postId != '_meta'
     && request.resource.data.keys().hasAll(['number','kind','author','body','createdAt'])
     && request.resource.data.keys().hasOnly(['number','kind','author','body','createdAt'])

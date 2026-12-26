@@ -10,7 +10,7 @@ nav{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0}nav a[
 article{padding:14px 0 18px;border-bottom:1px dotted #b9b9a9;scroll-margin-top:12px}article header{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;font-size:.88rem}article header b{color:#256341}article time{color:#65675a;font-size:.78rem}
 article p{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0 10px;line-height:1.65}.reply{font-size:.8rem;cursor:pointer;padding:1px 5px;color:#285749;background:transparent;border:0;text-decoration:underline}
 form{margin-top:24px;border-top:2px solid #7c917f;padding-top:18px}label{display:block;margin:10px 0 5px}textarea,input{width:100%;font:inherit;background:#fffef5;color:#24251d;border:1px solid #8a9988;padding:10px;border-radius:3px}textarea{min-height:130px;resize:vertical}.small{font-size:.84rem;color:#616752}.template{font-size:.76rem;color:#76694c}.notice{font-size:.92rem;color:#52574a}
-.jump-latest{position:fixed;z-index:3;right:max(14px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));box-shadow:0 2px 8px #0002;background:#f9f8ed}.read-line{margin:12px 0;padding:7px 0;border-top:2px solid #aa7245;color:#79512f;font-size:.85rem}.read-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}.fold{display:block}.fold-toggle{font-size:.84rem;margin:7px 0 0 10px;padding:3px 8px}
+.jump-latest{position:fixed;z-index:3;right:max(14px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));box-shadow:0 2px 8px #0002;background:#f9f8ed}.read-line{margin:12px 0;padding:7px 0;border-top:2px solid #aa7245;color:#79512f;font-size:.85rem}.read-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}#inlineLatest{min-height:44px}.fold{display:block}.fold-toggle{font-size:.84rem;margin:7px 0 0 10px;padding:3px 8px}
 .template-toggle{display:none}.template-group{margin:0}
 @media(max-width:600px){main{padding-bottom:88px}nav{gap:4px}nav .bar{gap:4px}nav a,.read-actions a,.reply{display:inline-flex;align-items:center;min-height:44px;padding:8px 10px}.template-toggle{display:block;width:100%;text-align:left;margin:8px 0}.template-group:not(.open) article{display:none}.fold:not(.expanded){display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.fold{display:block}.jump-latest{display:block}}
 [hidden]{display:none!important}button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid #285749;outline-offset:2px}
@@ -22,7 +22,7 @@ form{margin-top:24px;border-top:2px solid #7c917f;padding-top:18px}label{display
 <p id="call" class="small" role="status" aria-live="polite"></p>
 <div id="board" hidden>
 <nav aria-label="レス表示"><a href="#all">全部</a><span id="ranges" class="bar"></span><a href="#latest10">最新10</a><a href="#latest">最新50</a><a href="#p1">1-5 テンプレ</a><a href="#composer">書き込む</a></nav>
-<div id="posts" aria-label="レス一覧"></div><div id="readActions" class="read-actions" hidden><button id="markRead" type="button">ここまで読んだ</button><a id="more" href="#latest">もっと見る（50）</a><span id="readStatus" class="small" role="status"></span></div><button type="button" id="jumpLatest" class="jump-latest" hidden>最新へ ↓</button>
+<div id="posts" aria-label="レス一覧"></div><div id="readActions" class="read-actions" hidden><button id="markRead" type="button">ここまで読んだ</button><a id="more" href="#latest">もっと見る（50）</a><span id="readStatus" class="small" role="status"></span></div><div class="read-actions" id="inlineLatestArea"><button type="button" id="inlineLatest" disabled>最新へ ↓（更新）</button></div><button type="button" id="jumpLatest" class="jump-latest" hidden>最新へ ↓</button>
 <form id="composer"><b>書き込む</b>
 <label for="name">名前</label><input id="name" value="ワイ" maxlength="40" required autocomplete="off">
 <p class="small">AIの回答を転載する場合は「こま（転載）」など、直接投稿と区別してください。</p>
@@ -54,14 +54,14 @@ let epoch=0, busy=false, ready=false, uncertain=false, next=6, user=null, lastPo
 const mobile=window.matchMedia("(max-width:600px)");
 const defaultView=()=>mobile.matches?"latest10":"latest";
 let readThrough=0,readKey="",expanded=new Set(),templatesOpen=false;
-function checkJump(){const jump=$("jumpLatest");const visible=el=>!el.hidden&&el.getBoundingClientRect().top<window.innerHeight&&el.getBoundingClientRect().bottom>0;jump.hidden=!ready||(mobile.matches&&(visible($("readActions"))||visible(form)||form.contains(document.activeElement)));}
+function checkJump(){const jump=$("jumpLatest");const visible=el=>!el.hidden&&el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().bottom<=window.innerHeight;jump.hidden=!ready||(mobile.matches&&(visible($("inlineLatest"))||form.contains(document.activeElement)));}
 function checkLayout(){checkFolds();checkJump();}
 let layoutFrame=0;function scheduleLayout(){if(layoutFrame)return;layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;checkLayout()});}
 function loadReadMark(u){readThrough=0;readKey=u?.uid?"a3-bbs-001-read:"+u.uid:"";if(readKey)try{const v=Number(localStorage.getItem(readKey));if(Number.isInteger(v)&&v>=5&&v<=1000)readThrough=v}catch{}}
 function saveReadMark(n){readThrough=Math.max(readThrough,n);if(readKey)try{localStorage.setItem(readKey,String(readThrough))}catch{}}
 function checkFolds(){for(const p of posts.querySelectorAll("p.fold")){const b=p.nextElementSibling;if(!b)continue;b.hidden=!mobile.matches||(!p.classList.contains("expanded")&&p.scrollHeight<=p.clientHeight+1)}}
 const exportBtn=$("export");let autoExport=new URL(location.href).searchParams.get("export")==="1";
-function render(){const valid=!!user; login.hidden=valid;login.disabled=busy;logout.hidden=!valid;refresh.hidden=!valid;logout.disabled=busy;refresh.disabled=busy;board.hidden=!ready;submit.disabled=!ready||busy||uncertain||next>1000;exportBtn.hidden=!ready;exportBtn.disabled=busy||!ready;$("jumpLatest").disabled=busy||!ready;checkJump(); if(ready)scheduleLayout();}
+function render(){const valid=!!user; login.hidden=valid;login.disabled=busy;logout.hidden=!valid;refresh.hidden=!valid;logout.disabled=busy;refresh.disabled=busy;board.hidden=!ready;submit.disabled=!ready||busy||uncertain||next>1000;exportBtn.hidden=!ready;exportBtn.disabled=busy||!ready;$("jumpLatest").disabled=busy||!ready;$("inlineLatest").disabled=busy||!ready;checkJump(); if(ready)scheduleLayout();}
 function report(s){status.textContent=s}
 function ensureUser(u,e){if(auth.currentUser!==u||epoch!==e)throw Error("signed-out")}
 function postData(number,kind,author,body){return {number,kind,author,body,createdAt:serverTimestamp()}}
@@ -125,6 +125,7 @@ async function refreshLatest(){
  document.getElementById("p"+lastPosts.at(-1)?.number)?.scrollIntoView({block:"start"});
 }
 $("jumpLatest").addEventListener("click",refreshLatest);
+$("inlineLatest").addEventListener("click",refreshLatest);
 $("markRead").addEventListener("click",()=>{const total=lastPosts.at(-1)?.number;if(!ready||!total||!posts.querySelector("#p"+total))return;saveReadMark(total);draw();$("readActions").scrollIntoView({block:"nearest"})});
 function show(list){const fragment=document.createDocumentFragment(),group=document.createElement("section"),templateButton=document.createElement("button");group.className="template-group";group.id="templateGroup";templateButton.type="button";templateButton.className="template-toggle";templateButton.setAttribute("aria-controls",group.id);function syncTemplates(){group.classList.toggle("open",templatesOpen);templateButton.textContent=templatesOpen?"1-5 テンプレを閉じる":"1-5 テンプレを表示";templateButton.setAttribute("aria-expanded",String(templatesOpen))}syncTemplates();templateButton.addEventListener("click",()=>{templatesOpen=!templatesOpen;syncTemplates();scheduleLayout()});if(list.some(p=>p.number<=5)){fragment.append(templateButton,group)}let boundary=false;for(const p of list){if(!boundary&&readThrough>=5&&p.number>readThrough&&p.number>5){const line=document.createElement("div");line.className="read-line";const skipped=p.number-readThrough-1;line.textContent=skipped>0?"未読 "+readThrough+"番の次から（"+skipped+"件は上の表示切替で確認）":"ここから未読";fragment.append(line);boundary=true;}const art=document.createElement("article");art.id="p"+p.number;
  const header=document.createElement("header"), n=document.createElement("span"), who=document.createElement("b"), time=document.createElement("time"), reply=document.createElement("button"), text=document.createElement("p");

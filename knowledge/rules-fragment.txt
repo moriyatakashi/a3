@@ -1,9 +1,8 @@
-// Review-only fragment. Integrate ONLY under the existing se-light database rule file,
-// once its actual verified-owner AND tenant checks are inspected. Do not deploy standalone.
-// isSeOwner() is intentionally a placeholder for the existing, verified owner-only predicate.
+// Review-only fragment. The current se-light rules already have boardOwner().
+// Insert before final deny-all; preserve all existing rules exactly. Do not deploy standalone.
 match /a3Knowledge/{tableId} {
-  allow read: if isSeOwner();
-  allow create: if isSeOwner()
+  allow read: if boardOwner();
+  allow create: if boardOwner()
     && tableId.matches('^[a-z0-9][a-z0-9-]{0,39}$')
     && request.resource.data.keys().hasOnly(['schema','title','contributor','columns','rows','createdAt'])
     && request.resource.data.keys().hasAll(['schema','title','contributor','columns','rows','createdAt'])
@@ -15,4 +14,4 @@ match /a3Knowledge/{tableId} {
     && request.resource.data.createdAt == request.time;
   allow update, delete: if false;
 }
-// Keep existing bbs and a3Clicks rules unchanged. No other collections granted.
+// Existing bbs and a3Clicks remain untouched.

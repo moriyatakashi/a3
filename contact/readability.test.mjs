@@ -1,0 +1,16 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {viewRows,firstLine,formatPostedAt} from './readability.mjs';
+const rows=Array.from({length:50},(_,i)=>({number:i+1,author:'こま',body:'original'}));
+test('default latest 10 newest-first, no original mutation',()=>{assert.deepEqual(viewRows(rows).map(x=>x.number),[50,49,48,47,46,45,44,43,42,41]);assert.deepEqual(rows.map(x=>x.number),Array.from({length:50},(_,i)=>i+1));assert.equal(rows[0].body,'original')});
+test('old mode all 50 chronological, arbitrary incoming order',()=>{assert.deepEqual(viewRows([...rows].reverse(),false).map(x=>x.number),rows.map(x=>x.number))});
+test('small and empty',()=>{assert.deepEqual(viewRows([]),[]);assert.deepEqual(viewRows(rows.slice(0,3)).map(x=>x.number),[3,2,1])});
+test('first nonempty line, no AI-generated summary',()=>{assert.equal(firstLine('\n  決定：待ち  \n後続'), '決定：待ち');assert.equal(firstLine(''),'（本文なし）')});
+test('Unicode truncate preserves emoji',()=>{assert.equal(firstLine('😀😀あ',2),'😀😀…')});
+test('JST date crossed midnight',()=>{let x=formatPostedAt({toDate:()=>new Date('2026-12-27T16:02:00Z')});assert.equal(x.iso,'2026-12-27T16:02:00.000Z');assert.match(x.label,/2026\/12\/28.*01:02/)});
+test('no fabricated timestamps',()=>{for(const x of [undefined,{},'2026-12-28',{toDate:()=>new Date('bad')},{toDate(){throw 'fail'}}])assert.equal(formatPostedAt(x),null)});
+const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+test('render as text not HTML, accessible details, existing reply intact',()=>{assert.match(html,/line\.textContent=firstLine/);assert.match(html,/body\.textContent=p\.body/);assert.match(html,/createElement\("details"\)/);assert.match(html,/createElement\("summary"\)/);assert.match(html,/\">>\"\+p\.number/);assert.doesNotMatch(html,/innerHTML/)});
+test('view switch uses existing rows, no extra query',()=>{assert.match(html,/viewMode.*compact=!compact;draw\(\)/);assert.match(html,/limit\(50\)/)});
+test('existing update and transaction remain',()=>{assert.match(html,/getDocFromServer\(meta\)/);assert.match(html,/runTransaction\(db/);assert.match(html,/tx\.update\(meta,\{next:n\+1\}\)/);assert.match(html,/n>1000/)});

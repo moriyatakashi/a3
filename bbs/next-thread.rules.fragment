@@ -1,0 +1,77 @@
+// Draft for insertion INSIDE /databases/{database}/documents.
+// Requires the existing boardOwner() check from the live se-light rules.
+// Do not deploy this fragment alone or replace other rules.
+function bbsNewThread(threadId) {
+  return threadId.matches('^[0-9]{3}$') && threadId != '000' && threadId != '001';
+}
+function bbsPadded(n) {
+  return n < 10 ? '00' + string(n) : n < 100 ? '0' + string(n) : string(n);
+}
+function bbsPrevious(threadId) {
+  return bbsPadded(int(threadId) - 1);
+}
+function bbsPrevMeta(previous) {
+  return previous == '001'
+    ? /databases/$(database)/documents/bbs/_meta
+    : /databases/$(database)/documents/bbsThreads/$(previous)/posts/_meta;
+}
+function bbsPrev995(previous) {
+  return previous == '001'
+    ? /databases/$(database)/documents/bbs/995
+    : /databases/$(database)/documents/bbsThreads/$(previous)/posts/995;
+}
+function bbsPreviousReady(previous) {
+  let m = get(bbsPrevMeta(previous)).data;
+  let p = get(bbsPrev995(previous)).data;
+  return m.next is int && m.next >= 996 && m.next <= 1001
+    && p.number == 995 && p.kind == 'post';
+}
+function bbsThreadMeta(threadId) {
+  return /databases/$(database)/documents/bbsThreads/$(threadId)/posts/_meta;
+}
+function bbsThreadPost(threadId, number) {
+  return /databases/$(database)/documents/bbsThreads/$(threadId)/posts/$(string(number));
+}
+match /bbsThreads/{threadId}/posts/_meta {
+  allow read: if boardOwner() && bbsNewThread(threadId);
+  allow create: if boardOwner() && bbsNewThread(threadId)
+    && request.resource.data.keys().hasOnly(['next','previousThread'])
+    && request.resource.data.next is int && request.resource.data.next == 6
+    && request.resource.data.previousThread == bbsPrevious(threadId)
+    && bbsPreviousReady(request.resource.data.previousThread)
+    && existsAfter(bbsThreadPost(threadId, 1))
+    && existsAfter(bbsThreadPost(threadId, 2))
+    && existsAfter(bbsThreadPost(threadId, 3))
+    && existsAfter(bbsThreadPost(threadId, 4))
+    && existsAfter(bbsThreadPost(threadId, 5));
+  allow update: if boardOwner() && bbsNewThread(threadId)
+    && request.resource.data.keys().hasOnly(['next','previousThread'])
+    && resource.data.previousThread == bbsPrevious(threadId)
+    && request.resource.data.previousThread == resource.data.previousThread
+    && resource.data.next is int && resource.data.next >= 6 && resource.data.next <= 1000
+    && request.resource.data.next is int && request.resource.data.next == resource.data.next + 1
+    && !exists(bbsThreadPost(threadId, resource.data.next))
+    && getAfter(bbsThreadPost(threadId, resource.data.next)).data.number == resource.data.next;
+}
+match /bbsThreads/{threadId}/posts/{postId} {
+  allow read: if boardOwner() && bbsNewThread(threadId);
+  allow create: if boardOwner() && bbsNewThread(threadId)
+    && request.resource.data.keys().hasOnly(['number','kind','author','body','createdAt'])
+    && request.resource.data.number is int && request.resource.data.number >= 1 && request.resource.data.number <= 1000
+    && postId == string(request.resource.data.number)
+    && request.resource.data.author is string && request.resource.data.author.size() > 0 && request.resource.data.author.size() <= 40
+    && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 4000
+    && request.resource.data.createdAt == request.time
+    && ((request.resource.data.kind == 'template'
+      && request.resource.data.number <= 5
+      && request.resource.data.author == 'テンプレ'
+      && !exists(bbsThreadMeta(threadId))
+      && getAfter(bbsThreadMeta(threadId)).data.next == 6)
+      || (request.resource.data.kind == 'post'
+      && request.resource.data.number >= 6
+      && get(bbsThreadMeta(threadId)).data.next == request.resource.data.number
+      && getAfter(bbsThreadMeta(threadId)).data.next == request.resource.data.number + 1));
+}
+// No client update or delete for posts; _call is server-only for writes.
+// A client cannot create orphan templates. The a3 transaction additionally
+// refuses any pre-existing template when creating a next thread.

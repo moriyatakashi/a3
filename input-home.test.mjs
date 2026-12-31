@@ -13,3 +13,10 @@ for (const path of ["bbs/index.html","contact/index.html"]) {
     assert.ok(links.some(m => m[1] === "../"), "元の戻り先");
   });
 }
+test("トップ(index.html)の頭に「入力は a2」", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const links = [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)];
+  assert.equal(links[0][1], "https://moriyatakashi.github.io/a2/", "ページの先頭のリンク");
+  assert.ok(links[0][2].startsWith("入力は a2"));
+  assert.ok(links[0][0].includes("min-height:44px"));
+});

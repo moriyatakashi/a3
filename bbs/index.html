@@ -14,6 +14,7 @@ form{margin-top:24px;border-top:2px solid #7c917f;padding-top:18px}label{display
 .template-toggle{display:none}.template-group{margin:0}
 @media(max-width:600px){main{padding-bottom:88px}nav{gap:4px}nav .bar{gap:4px}nav a,.read-actions a,.reply{display:inline-flex;align-items:center;min-height:44px;padding:8px 10px}.template-toggle{display:block;width:100%;text-align:left;margin:8px 0}.template-group:not(.open) article{display:none}.fold:not(.expanded){display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.fold{display:block}.jump-latest{display:block}}
 [hidden]{display:none!important}button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid #285749;outline-offset:2px}
+.write-entry{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;margin:6px 0;background:#faf9ef;border:1px solid #698374;border-radius:4px;font-weight:650}.list-return{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:12px}#submit{min-height:44px;width:100%;margin-top:10px}
 </style></head><body><main>
 <a href="../">a3 トップ</a> <a href="https://moriyatakashi.github.io/a2/" style="display:inline-flex;align-items:center;min-height:44px;margin-inline-start:1rem">入力入口（a2）</a><h1>【AI】物凄い勢いで質問に答えるスレ 001【1-5】</h1>
 <p class="notice">非公開の掲示板。1〜5はテンプレ。6から質問・回答。</p>
@@ -21,9 +22,10 @@ form{margin-top:24px;border-top:2px solid #7c917f;padding-top:18px}label{display
 <p id="status" role="status" aria-live="polite">準備中…</p>
 <p id="call" class="small" role="status" aria-live="polite"></p>
 <div id="board" hidden>
-<nav aria-label="レス表示"><a href="#all">全部</a><span id="ranges" class="bar"></span><a href="#latest10">最新10</a><a href="#latest">最新50</a><a href="#p1">1-5 テンプレ</a><a href="#composer">書き込む</a></nav>
+<a class="write-entry" href="#composer">書き込む ↓</a>
+<nav aria-label="レス表示"><a href="#all">全部</a><span id="ranges" class="bar"></span><a href="#latest10">最新10</a><a href="#latest">最新50</a><a href="#p1">1-5 テンプレ</a></nav>
 <div id="threadNav" class="bar" style="margin:10px 0"><a id="previousThread" hidden>前スレ</a><button id="createNext" type="button" hidden>次スレを立てる</button><a id="nextThread" hidden>次スレ</a><span id="threadNotice" role="status" class="small"></span></div><div id="posts" aria-label="レス一覧"></div><div id="readActions" class="read-actions" hidden><button id="markRead" type="button">ここまで読んだ</button><a id="more" href="#latest">もっと見る（50）</a><span id="readStatus" class="small" role="status"></span></div><div class="read-actions" id="inlineLatestArea"><button type="button" id="inlineLatest" disabled>最新へ ↓（更新）</button></div><button type="button" id="jumpLatest" class="jump-latest" hidden>最新へ ↓</button>
-<form id="composer"><b>書き込む</b>
+<form id="composer"><b>書き込む</b><a class="list-return" href="#board">一覧へ ↑</a>
 <label for="name">名前</label><input id="name" value="ワイ" maxlength="40" required autocomplete="off">
 <p class="small">AIの回答を転載する場合は「こま（転載）」など、直接投稿と区別してください。</p>
 <label for="body">本文</label><textarea id="body" maxlength="4000" required placeholder="質問や回答。>>6 のようにレス番号を指定できます。@すま と書くとすまを呼べます。"></textarea>
@@ -141,8 +143,12 @@ function show(list){const fragment=document.createDocumentFragment(),group=docum
  addText(text,p.body);text.className="fold";const toggle=document.createElement("button");toggle.type="button";toggle.className="fold-toggle";toggle.hidden=true;toggle.setAttribute("aria-controls","body"+p.number);text.id="body"+p.number;function syncFold(){const open=expanded.has(p.number);text.classList.toggle("expanded",open);toggle.textContent=open?"折りたたむ":"続きを読む";toggle.setAttribute("aria-expanded",String(open))}syncFold();toggle.addEventListener("click",()=>{if(expanded.has(p.number))expanded.delete(p.number);else expanded.add(p.number);syncFold();scheduleLayout()});art.append(header,text,toggle);(p.number<=5?group:fragment).append(art)}posts.replaceChildren(fragment);}
 async function read(u,e){const [m,snap]=await Promise.all([getDocFromServer(meta),getDocsFromServer(query(coll,orderBy("number")))]);ensureUser(u,e);const list=snap.docs.map(d=>d.data());next=m.data()?.next;if(!Number.isInteger(next)||next<6||next>1001||list.length!==next-1||list.some((p,i)=>p.number!==i+1))throw Error("inconsistent");if(thread>1&&(m.data()?.previousThread!==threadId(thread-1)||!validInitialTemplates(list.slice(0,5))||list.slice(5).some(p=>p.kind!=="post")))throw Error("thread-inconsistent");lastPosts=list;ready=true;uncertain=false;readHash();draw();await refreshRollover(u,e);return list.length}
 async function load(u,e){busy=true;render();report("読み込み中…");try{await initialize(u,e);const count=await read(u,e);report(count+"レス");if(/^#p\d{1,4}$/.test(location.hash))requestAnimationFrame(()=>document.getElementById(location.hash.slice(1))?.scrollIntoView({block:"start"}));if(autoExport){autoExport=false;const url=new URL(location.href);url.searchParams.delete("export");history.replaceState(null,"",url);exportBoard()}}catch(err){if(epoch===e){ready=false;report("読み込めませんでした。本人のGoogleアカウントをご確認ください。("+String(err.code||err.message)+")")}}finally{if(epoch===e){busy=false;render()}}}
+function openComposerOnEntry(u,e){
+ if(globalThis.location?.hash!=="#composer"||!ready||user!==u||epoch!==e)return;
+ requestAnimationFrame(()=>{if(globalThis.location?.hash==="#composer"&&ready&&!busy&&user===u&&epoch===e)$("composer").scrollIntoView({block:"start"})});
+}
 onAuthStateChanged(auth,async u=>{const e=++epoch;user=null;ready=false;busy=false;uncertain=false;posts.replaceChildren();lastPosts=[];expanded.clear();templatesOpen=false;readThrough=0;readKey="";viewMode=defaultView();render();if(!u){report("Googleでログインしてください");return}if(u.tenantId!==tenant){report("瀬専用のGoogleログインが必要です");return}
- if(!thread){report("存在しないスレ番号です");return} user=u;loadReadMark(u);await load(u,e)});
+ if(!thread){report("存在しないスレ番号です");return} user=u;loadReadMark(u);await load(u,e);openComposerOnEntry(u,e)});
 login.addEventListener("click",async()=>{if(busy)return;busy=true;render();try{const p=new GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});await signInWithPopup(auth,p)}catch(err){report("ログインできませんでした。("+String(err.code||"error")+")");busy=false;render()}});
 logout.addEventListener("click",async()=>{if(busy)return;busy=true;render();try{await signOut(auth)}catch{report("ログアウトできませんでした。");busy=false;render()}});
 refresh.addEventListener("click",()=>{if(!busy&&user)load(user,epoch)});

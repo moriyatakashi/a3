@@ -18,6 +18,7 @@ const data=new Map([["_meta",{next:1}]]);
 let authCb,collectionName,dbName,reads=0;
 const mock={
  auth:{},app:{},tenant:"synthetic",console,viewRows,firstLine,formatPostedAt,
+ location:{hash:"#composer"},requestAnimationFrame:f=>f(),
  document:{getElementById:get,createDocumentFragment:()=>new El(),createElement:()=>new El(),createTextNode:text=>({textContent:text})},
  getFirestore:(_a,n)=>{dbName=n;return data},
  collection:(d,n)=>{collectionName=n;return d},doc:(c,id)=>({c,id}),query:(c)=>c,orderBy:()=>{},limit:()=>{},
@@ -27,7 +28,7 @@ const mock={
  serverTimestamp:()=>"fixture",onAuthStateChanged:(_a,cb)=>authCb=cb
 };
 vm.createContext(mock);vm.runInContext(js,mock);assert.equal(dbName,"se-light");assert.equal(collectionName,"contactBoard");
-authCb({uid:"fake",tenantId:"synthetic"});await new Promise(r=>setImmediate(r));assert.equal(get("board").hidden,false);assert.equal(get("status").textContent,"0件");
+authCb({uid:"fake",tenantId:"synthetic"});await new Promise(r=>setImmediate(r));assert.equal(get("board").hidden,false);assert.equal(get("status").textContent,"0件");assert.equal(get("composer").scrolled,true);assert.equal(data.size,1);mock.location.hash="";
 get("body").value="【申し送り】fixture";await get("composer").events.submit({preventDefault(){}});
 assert.equal(data.get("1").body,"【申し送り】fixture");assert.equal(data.get("_meta").next,2);assert.equal(get("body").value,"");assert.match(get("status").textContent,/1番/);
 const before=reads;await get("bottomRefresh").events.click();assert.ok(reads>before);assert.equal(get("posts").firstElementChild.scrolled,true);

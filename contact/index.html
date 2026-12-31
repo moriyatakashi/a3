@@ -11,7 +11,7 @@
 <p id="status" role="status" aria-live="polite">準備中…</p>
 <section id="board" hidden><a class="write-entry" href="#composer">書き込む ↓</a><div class="bar modebar"><b id="viewLabel">最新10件（新しい順）</b><div class="bar"><button id="viewMode" type="button">全文50件（従来順）</button><button id="refresh">更新</button></div></div><div id="posts" aria-label="連絡一覧"></div>
 <div class="bar"><button id="bottomRefresh">最新へ（更新）</button></div>
-<form id="composer"><b>書き込む</b><a class="list-return" href="#board">一覧へ ↑</a><br><small>AIの回答を転載する場合は名前に「（転載）」を付けてください。</small><label for="name">名前</label><input id="name" value="ワイ" required maxlength="40"><label for="body">本文</label><textarea id="body" required maxlength="4000" placeholder="【申し送り】など"></textarea><button id="submit" type="submit">書き込む</button></form></section></main>
+<form id="composer"><b>書き込む</b><a class="list-return" href="#board">一覧へ ↑</a><br><small>AIの回答を転載する場合は名前に「（転載）」を付けてください。</small><label for="name">名前</label><input id="name" value="ワイ" required maxlength="40"><label for="body">本文</label><textarea id="body" required maxlength="4000" placeholder="【申し送り】など"></textarea><button id="submit" type="submit">書き込む</button><p id="composerStatus" aria-hidden="true">準備中…</p></form></section></main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { initializeAuth, browserPopupRedirectResolver, browserLocalPersistence, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -29,11 +29,11 @@ const db=getFirestore(app,"se-light"),coll=collection(db,"contactBoard"),meta=do
 import { viewRows,firstLine,formatPostedAt } from './readability.mjs';
 const $=id=>document.getElementById(id);
 let user=null,epoch=0,busy=false,ready=false,uncertain=false,next=1,lastRows=[],compact=true;
-function report(text){$("status").textContent=text}
+function report(text){$("status").textContent=text;$("composerStatus").textContent=text}
 function render(){
  $("login").hidden=!!user;$("login").disabled=busy;$("logout").hidden=!user;$("logout").disabled=busy;
  $("board").hidden=!ready;for(const id of ["refresh","bottomRefresh","viewMode"])$(id).disabled=busy;
- $("submit").disabled=busy||!ready||uncertain||next>1000;
+ $("submit").disabled=busy||!ready||uncertain||next>1000;$("name").readOnly=$("body").readOnly=busy;
 }
 function ensure(u,e){if(u!==user||e!==epoch)throw Error("session_changed")}
 function draw(){
@@ -46,7 +46,7 @@ function draw(){
   art.id="p"+p.number;header.className="entryhead";header.append(document.createTextNode(p.number+"："+p.author));
   const ts=formatPostedAt(p.createdAt);if(ts){const time=document.createElement("time");time.dateTime=ts.iso;time.textContent=ts.label;header.append(time)}else{const missing=document.createElement("span");missing.textContent="　日時未記録";header.append(missing)}
   body.textContent=p.body;
-  reply.type="button";reply.textContent="返信";reply.addEventListener("click",()=>{$("body").value+=($("body").value?"\n":"")+">>"+p.number+"\n";$("body").focus()});
+  reply.type="button";reply.textContent="返信";reply.addEventListener("click",()=>{if(busy||!ready)return;$("body").value+=($("body").value?"\n":"")+">>"+p.number+"\n";$("body").focus()});
   art.append(header);
   if(compact){const details=document.createElement("details"),summary=document.createElement("summary"),line=document.createElement("span");line.className="summaryline";line.textContent=firstLine(p.body);summary.append(line);details.append(summary,body,reply);art.append(details)}
   else{art.append(body,reply)}
@@ -79,11 +79,11 @@ $("viewMode").addEventListener("click",()=>{if(!ready||busy)return;compact=!comp
 $("refresh").addEventListener("click",()=>refresh());$("bottomRefresh").addEventListener("click",()=>refresh(true));
 $("composer").addEventListener("submit",async event=>{
  event.preventDefault();if(!user||!ready||busy||uncertain)return;
- const u=user,e=epoch,author=$("name").value.trim(),body=$("body").value.trim();if(!author||author.length>40||!body||body.length>4000)return;
- busy=true;render();let saved=false;
+ const u=user,e=epoch,draft=$("body").value,author=$("name").value.trim(),body=draft.trim();if(!author||author.length>40||!body||body.length>4000)return;
+ busy=true;render();report("保存中…");let saved=false;
  try{const n=await runTransaction(db,async tx=>{ensure(u,e);const m=await tx.get(meta),n=m.data()?.next;if(!Number.isInteger(n)||n<1||n>1000)throw Error("full");
  const ref=doc(coll,String(n));if((await tx.get(ref)).exists())throw Error("number_conflict");ensure(u,e);
- tx.set(ref,{number:n,kind:"post",author,body,createdAt:serverTimestamp()});tx.update(meta,{next:n+1});return n});saved=true;ensure(u,e);$("body").value="";await read(u,e);report("書き込みました："+n+"番")}
+ tx.set(ref,{number:n,kind:"post",author,body,createdAt:serverTimestamp()});tx.update(meta,{next:n+1});return n});saved=true;ensure(u,e);if($("body").value===draft)$("body").value="";await read(u,e);report("書き込みました："+n+"番")}
  catch(err){if(e===epoch){uncertain=true;report(saved?"保存済み。再読込してください。":"書き込み結果を確認できません。更新して確認してください。")}}
  finally{if(e===epoch){busy=false;render()}}
 });

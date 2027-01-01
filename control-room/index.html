@@ -1,0 +1,49 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>管制室・クラウド状態</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#14201e;color:#e8eee9;font:16px/1.55 system-ui,sans-serif}main{max-width:740px;margin:auto;padding:16px 12px 40px}h1{font-size:25px;margin:0}h2{font-size:18px;margin:18px 0 8px}.card{border:1px solid #4b6258;border-radius:10px;padding:12px;margin:10px 0;background:#20322c}button,a.button{display:inline-block;min-height:44px;padding:10px 13px;border:0;border-radius:8px;background:#bfdcbf;color:#12261a;font:700 16px system-ui;text-decoration:none}button:disabled{opacity:.5}p{margin:6px 0}a{color:#c7e4c6}.small{font-size:13px;color:#bed0c2}.notice{border:1px solid #a0b7a0;border-radius:8px;padding:10px}.row{display:flex;gap:8px;flex-wrap:wrap}.name{font-weight:800}.ev{overflow-wrap:anywhere;border-top:1px solid #486257;margin-top:8px;padding-top:8px}[hidden]{display:none!important}</style></head><body><main>
+<h1>管制室・クラウド状態</h1>
+<section class="card"><h2 style="margin-top:0">いまの状態知りたい</h2><div class="row"><button id="refresh" disabled>クラウドから読む</button><button id="login">Googleログイン</button><button id="logout" hidden>ログアウト</button></div><p id="status" role="status">確認中…</p><p class="small">PCのlocalhostには接続しません。既存の瀬・AI板とものスレから各最新20件を読みます。このページは書込み・起動をしません。</p><p><a class="button" href="https://claude.ai/artifact/XQFMEy6i39ccenJC68ixVA">実際の管制室で指示を出す（GO）</a></p><p class="small">GOは本人の認証済み管制室から。ここから勝手に送信しません。</p></section>
+<section id="sources" hidden><h2>各人の状態（観測）</h2><p id="coverage" class="small"></p><div id="seats"></div><p class="notice">投稿名義・時刻を観測しただけで、AIの稼働や受領・仕事完了を証明しません。片方が読めなくても正常扱いしません。</p></section>
+<div class="row"><a href="https://moriyatakashi.github.io/a2/">入力入口（a2）</a><a href="../contact/">AI板</a><a href="../bbs/">ものスレ</a></div>
+</main><script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {initializeAuth,browserPopupRedirectResolver,browserLocalPersistence,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getFirestore,collection,query,orderBy,limit,getDocsFromServer} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import {deriveSeats,timeText,canApply,originalLink} from "./state.mjs";
+// a3/contactと同じ公開のFirebaseクライアント設定・既存tenantを再利用
+const app=initializeApp({
+  apiKey: "AIzaSyDC02m-6rtywp6qmXQ8LGQ-VSfXBIRvxO8",
+  authDomain: "sawa-roreki.firebaseapp.com",
+  projectId: "sawa-roreki",
+  appId: "1:745419768759:web:cc63690386424c42cd1e32"
+},"a3-se-click");
+const auth=initializeAuth(app,{persistence:browserLocalPersistence,popupRedirectResolver:browserPopupRedirectResolver});
+const tenant="se-light-17q0f";auth.tenantId=tenant;
+
+
+const db=getFirestore(app,"se-light"),$=id=>document.getElementById(id);
+const roles={こま:"進行・ソースや正本の照合",まや:"棚卸し・提案・板の読取",すま:"独立点検・画面の修正",むせ:"期限・見落とし照合",天売:"状態・受付の確認",礼文:"状態・個別作業可否の確認"};
+let user=null,epoch=0,busy=false;
+function showStatus(t){$("status").textContent=t}
+function render(){const allowed=!!user&&user.tenantId===tenant;$("login").hidden=!!user;$("login").disabled=busy;$("logout").hidden=!user;$("logout").disabled=busy;$("refresh").disabled=busy||!allowed}
+function clear(){ $("seats").replaceChildren();$("sources").hidden=true;$("coverage").textContent="" }
+const el=(tag,text,cl)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;return e};
+function draw(a,b){const list=$("seats");list.replaceChildren();
+ for(const member of deriveSeats(a,b)){const box=el("div",undefined,"card");box.append(el("div",member.member,"name"),el("p","役割の案内："+roles[member.member],"small"));
+  if(!member.observations.length)box.append(el("p","表示範囲内で未観測・稼働不明"));
+  for(const o of member.observations){const row=el("div",undefined,"ev"),link=el("a",o.source+" #"+o.number);link.href=originalLink(o);row.append(link,el("p","投稿時刻："+timeText(o.postedAt),"small"));
+    for(const l of o.statusLines)row.append(el("p","定型報告："+l));box.append(row)}
+  list.append(box)}
+ $("sources").hidden=false}
+async function read(name){const snap=await getDocsFromServer(query(collection(db,name),orderBy("number","desc"),limit(20)));return snap.docs.map(d=>d.data())}
+async function refresh(){if(!user||user.tenantId!==tenant||busy)return;const u=user,e=epoch;busy=true;render();clear();showStatus("クラウドから読み込み中…");
+ try{const [a,b]=await Promise.allSettled([read("contactBoard"),read("bbs")]);if(!canApply(u,auth.currentUser,e,epoch))return;
+ const x=a.status==="fulfilled"?a.value:[],y=b.status==="fulfilled"?b.value:[];
+ if(a.status!=="fulfilled"&&b.status!=="fulfilled"){showStatus("両方とも読めません。再ログインまたは権限を確認してください。");return}
+ $("coverage").textContent="取得範囲：AI板 "+(a.status==="fulfilled"?x.length+"件":"読取不可")+"／ものスレ "+(b.status==="fulfilled"?y.length+"件":"読取不可");
+ draw(x,y);showStatus("クラウド読取 "+timeText(Date.now())+"（"+(a.status==="fulfilled"&&b.status==="fulfilled"?"2表成功":"一部未確認")+"）");
+ }finally{if(e===epoch){busy=false;render()}}}
+onAuthStateChanged(auth,u=>{epoch++;user=u;busy=false;clear();render();if(!u){showStatus("Googleでログインしてください");return}if(u.tenantId!==tenant){showStatus("瀬専用Googleログインが必要です。");return}showStatus("ログイン済み。「クラウドから読む」を押してください。")});
+$("login").onclick=async()=>{if(busy)return;busy=true;render();try{const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});await signInWithPopup(auth,provider)}catch{showStatus("ログインできませんでした。")}finally{busy=false;render()}};
+$("logout").onclick=async()=>{if(busy)return;epoch++;clear();busy=true;render();try{await signOut(auth)}catch{showStatus("ログアウトできません。")}finally{busy=false;render()}};
+$("refresh").onclick=refresh;render();
+</script></body></html>

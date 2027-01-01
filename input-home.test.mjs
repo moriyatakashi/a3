@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-for (const path of ["bbs/index.html","contact/index.html"]) {
+for (const path of ["bbs/index.html","contact/index.html","knowledge/index.html"]) {
   test(path + " の入力入口へ戻れるリンク", () => {
     const html = readFileSync(new URL("./" + path, import.meta.url), "utf8");
     const links = [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)];

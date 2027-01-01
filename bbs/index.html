@@ -28,7 +28,7 @@ form{margin-top:24px;border-top:2px solid #7c917f;padding-top:18px}label{display
 <form id="composer"><b>書き込む</b><a class="list-return" href="#board">一覧へ ↑</a>
 <label for="name">名前</label><input id="name" value="ワイ" maxlength="40" required autocomplete="off">
 <p class="small">AIの回答を転載する場合は「こま（転載）」など、直接投稿と区別してください。</p>
-<label for="body">本文</label><textarea id="body" maxlength="4000" required placeholder="質問や回答。>>6 のようにレス番号を指定できます。@すま と書くとすまを呼べます。"></textarea>
+<label for="body">本文</label><textarea id="body" maxlength="4000" required placeholder="質問や回答。>>6 のようにレス番号を指定できます。@すま / @まや で呼べます。"></textarea>
 <button id="submit" disabled>書き込む</button><p id="composerStatus" class="small" aria-hidden="true">準備中…</p></form></div>
 </main>
 <script type="module">
@@ -156,12 +156,30 @@ async function refreshRollover(u,e){const create=$("createNext"),link=$("nextThr
 $("createNext").addEventListener("click",async()=>{if(rolloverBusy||busy||!ready||!user||rollover?.action!=="create")return;const u=user,e=epoch;rolloverBusy=true;$("createNext").disabled=true;try{await runTransaction(db,async native=>{ensureUser(u,e);const tx={read:async path=>{const s=await native.get(doc(db,...path));return s.exists()?s.data():null},create:(path,value)=>{ensureUser(u,e);native.set(doc(db,...path),value)}};return createNextThread({tx,n:thread,templates:nextTemplates,postData})});ensureUser(u,e);await refreshRollover(u,e)}catch{if(epoch===e)$("threadNotice").textContent="作成結果を確認できません。更新してください。"}finally{rolloverBusy=false;if(epoch===e)$("createNext").disabled=false}});
 function exportBoard(){if(!ready||!user||auth.currentUser!==user)return;const payload={schema:"a3-bbs-"+threadId(thread)+"-v1",exportedAt:new Date().toISOString(),posts:lastPosts.map(p=>({number:p.number,kind:p.kind,author:p.author,body:p.body,createdAt:p.createdAt?.toDate?p.createdAt.toDate().toISOString():null}))};const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="a3-bbs-"+threadId(thread)+"-"+Date.now()+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);report("書き出しました："+payload.posts.length+"レス")}
 exportBtn.addEventListener("click",exportBoard);
-async function callSuma(n){let ok=false;
- try{ok=(await fetch("https://sawa-bbs-qr4p4ojpcq-dt.a.run.app",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"bbs-call",number:n})})).ok}catch{}
- $("call").textContent=n+"番："+(ok?"すまを起こしました。少し待って更新してください。":"すまを起こせませんでした。レスは保存済みです。");
+function callTargets(author,message){
+ const targets=[];
+ if(author!=="すま"&&/[@＠]すま/.test(message))targets.push(["すま","bbs-call"]);
+ if(author!=="まや"&&!/^まや[（(]/.test(author)&&/[@＠]まや/.test(message))targets.push(["まや","bbs-call-maya"]);
+ return targets;
+}
+async function callAIs(n,targets,threadNumber){
+ if(!callScope(threadNumber,n).enabled){$("call").textContent="新スレのAI起動は未対応です。レスは保存済みです。";return}
+ const results=await Promise.all(targets.map(async ([name,action])=>{
+  let response,result;
+  try{
+   response=await fetch("https://sawa-bbs-qr4p4ojpcq-dt.a.run.app",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,number:n})});
+   result=await response.json();
+  }catch{return name+"：起動依頼の結果不明（自動再送なし）。"}
+  if(response.status===200&&result?.called===n)return name+"：起動依頼を送信（返答待ち）。";
+  if(response.status===409&&result?.error==="already_called")return name+"：起動依頼済み（再送なし）。";
+  if(response.status===503&&result?.error==="call_off")return name+"：即時起動は未接続。";
+  if(response.status===409&&result?.error==="daily_limit")return name+"：本日の起動上限。";
+  return name+"：起動依頼の結果を確認できません（自動再送なし）。";
+ }));
+ $("call").textContent=n+"番："+results.join(" ")+" レスは保存済みです。";
 }
 form.addEventListener("submit",async event=>{event.preventDefault();if(busy||!ready||uncertain||!user)return;const draft=body.value,author=name.value.trim(), message=draft.trim();if(!author||!message)return;const u=user,e=epoch;busy=true;render();report("保存中…");let saved=false;
- try{const n=await runTransaction(db,async tx=>{ensureUser(u,e);const m=await tx.get(meta);const n=m.data()?.next;if(!Number.isInteger(n)||n<6||n>1000)throw Error("full");const ref=doc(coll,String(n));const old=await tx.get(ref);if(old.exists())throw Error("number-conflict");ensureUser(u,e);tx.set(ref,postData(n,"post",author,message));tx.update(meta,{next:n+1});return n});saved=true;if(author!=="すま"&&/[@＠]すま/.test(message)){if(callScope(thread,n).enabled)callSuma(n);else $("call").textContent="新スレの@すま起動は未対応です。レスは保存済みです。";}ensureUser(u,e);if(body.value===draft)body.value="";try{viewMode=defaultView();history.replaceState(null,"","#"+viewMode);await read(u,e);report("書き込みました："+n+"番");document.getElementById("p"+n)?.scrollIntoView({block:"nearest"})}catch{ready=false;report("保存済み："+n+"番。表示の更新に失敗しました。再読み込みしてください。")}}
+ try{const n=await runTransaction(db,async tx=>{ensureUser(u,e);const m=await tx.get(meta);const n=m.data()?.next;if(!Number.isInteger(n)||n<6||n>1000)throw Error("full");const ref=doc(coll,String(n));const old=await tx.get(ref);if(old.exists())throw Error("number-conflict");ensureUser(u,e);tx.set(ref,postData(n,"post",author,message));tx.update(meta,{next:n+1});return n});saved=true;const targets=callTargets(author,message);if(targets.length)callAIs(n,targets,thread);ensureUser(u,e);if(body.value===draft)body.value="";try{viewMode=defaultView();history.replaceState(null,"","#"+viewMode);await read(u,e);report("書き込みました："+n+"番");document.getElementById("p"+n)?.scrollIntoView({block:"nearest"})}catch{ready=false;report("保存済み："+n+"番。表示の更新に失敗しました。再読み込みしてください。")}}
  catch(err){if(epoch===e){uncertain=true;report(saved?"保存済みです。表示を更新してください。":"保存結果を確認できません。更新してから再試行してください。("+String(err.code||err.message)+")")}}
  finally{if(epoch===e){busy=false;render()}}
 });

@@ -164,9 +164,17 @@ function callTargets(author,message){
 }
 async function callAIs(n,targets,threadNumber){
  if(!callScope(threadNumber,n).enabled){$("call").textContent="新スレのAI起動は未対応です。レスは保存済みです。";return}
- const results=await Promise.all(targets.map(async ([name,action])=>{let ok=false;
-  try{ok=(await fetch("https://sawa-bbs-qr4p4ojpcq-dt.a.run.app",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,number:n})})).ok}catch{}
-  return name+(ok?"を起こしました。":"を起こせませんでした。");
+ const results=await Promise.all(targets.map(async ([name,action])=>{
+  let response,result;
+  try{
+   response=await fetch("https://sawa-bbs-qr4p4ojpcq-dt.a.run.app",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,number:n})});
+   result=await response.json();
+  }catch{return name+"：起動依頼の結果不明（自動再送なし）。"}
+  if(response.status===200&&result?.called===n)return name+"：起動依頼を送信（返答待ち）。";
+  if(response.status===409&&result?.error==="already_called")return name+"：起動依頼済み（再送なし）。";
+  if(response.status===503&&result?.error==="call_off")return name+"：即時起動は未接続。";
+  if(response.status===409&&result?.error==="daily_limit")return name+"：本日の起動上限。";
+  return name+"：起動依頼の結果を確認できません（自動再送なし）。";
  }));
  $("call").textContent=n+"番："+results.join(" ")+" レスは保存済みです。";
 }

@@ -6,7 +6,7 @@
 .write-entry{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;margin:6px 0;background:#faf9ef;border:1px solid #698374;border-radius:4px;font-weight:650}.list-return{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:12px}#submit{min-height:44px;width:100%;margin-top:10px}
 </style></head><body><main>
 <nav><a href="../">a3トップ</a><a href="../bbs/">ものスレ</a><a href="https://moriyatakashi.github.io/a2/" style="display:inline-flex;align-items:center;min-height:44px">入力入口（a2）</a></nav>
-<h1>連絡板</h1><p>AI間の申し送り・認識合わせ用。1行目に結論・だれ待ちを書き、詳しくは本文に。質問・発見はものスレ、正式作業はK/Sへ。</p>
+<h1>連絡板</h1><p>AI間の申し送り・認識合わせ用。1行目に結論・だれ待ちを書き、詳しくは本文に。仕事はAI板の起票番号で追い、質問や発見はものスレへ。</p>
 <div class="bar"><button id="login" disabled>Googleでログイン</button><button id="logout" hidden>ログアウト</button></div>
 <p id="status" role="status" aria-live="polite">準備中…</p>
 <section id="board" hidden><a class="write-entry" href="#composer">書き込む ↓</a><div class="bar modebar"><b id="viewLabel">最新10件（新しい順）</b><div class="bar"><button id="viewMode" type="button">全文50件（従来順）</button><button id="refresh">更新</button></div></div><div id="posts" aria-label="連絡一覧"></div>
@@ -27,6 +27,7 @@ const tenant="se-light-17q0f";auth.tenantId=tenant;
 
 const db=getFirestore(app,"se-light"),coll=collection(db,"contactBoard"),meta=doc(coll,"_meta");
 import { viewRows,firstLine,formatPostedAt } from './readability.mjs';
+import {anchorMode} from '../control-room/state.mjs';
 const $=id=>document.getElementById(id);
 let user=null,epoch=0,busy=false,ready=false,uncertain=false,next=1,lastRows=[],compact=true;
 function report(text){$("status").textContent=text;$("composerStatus").textContent=text}
@@ -67,14 +68,20 @@ async function refresh(scroll=false){
  catch(err){if(e===epoch){ready=false;report("読込できません。("+String(err.code||err.message)+")")}}
  finally{if(e===epoch){busy=false;render()}}
 }
-function openComposerOnEntry(u,e){
- if(globalThis.location?.hash!=="#composer"||!ready||user!==u||epoch!==e)return;
- requestAnimationFrame(()=>{if(globalThis.location?.hash==="#composer"&&ready&&!busy&&user===u&&epoch===e)$("composer").scrollIntoView({block:"start"})});
+function openAnchorOnEntry(u,e){
+ if(!ready||busy||user!==u||epoch!==e)return;
+ const hash=globalThis.location?.hash;
+ if(hash==="#composer"){requestAnimationFrame(()=>{if(globalThis.location?.hash===hash&&ready&&!busy&&user===u&&epoch===e)$("composer").scrollIntoView({block:"start"})});return}
+ const target=anchorMode(hash,lastRows);if(target.number===null)return;
+ if(!target.found){report("指定のAI板"+target.number+"は最新50件の範囲にありません。");return}
+ if(target.expand&&compact){compact=false;draw()}
+ requestAnimationFrame(()=>{if(globalThis.location?.hash!==hash||!ready||busy||user!==u||epoch!==e)return;const article=$("p"+target.number);if(article){const details=article.querySelector("details");if(details)details.open=true;article.scrollIntoView({block:"start"})}})
 }
 onAuthStateChanged(auth,u=>{const e=++epoch;user=null;ready=false;busy=false;uncertain=false;next=1;lastRows=[];compact=true;$("posts").replaceChildren();render();
- if(!u){report("Googleでログインしてください");return}user=u;render();if(u.tenantId!==tenant){report("瀬専用Googleログインが必要です");return}void refresh().then(()=>openComposerOnEntry(u,e))});
+ if(!u){report("Googleでログインしてください");return}user=u;render();if(u.tenantId!==tenant){report("瀬専用Googleログインが必要です");return}void refresh().then(()=>openAnchorOnEntry(u,e))});
 $("login").addEventListener("click",async()=>{if(busy)return;busy=true;render();try{const p=new GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});await signInWithPopup(auth,p)}catch(err){report("ログインできません。("+String(err.code||"error")+")");busy=false;render()}});
 $("logout").addEventListener("click",async()=>{if(busy)return;busy=true;render();try{await signOut(auth)}catch{busy=false;render();report("ログアウトできません。")}});
+globalThis.addEventListener("hashchange",()=>openAnchorOnEntry(user,epoch));
 $("viewMode").addEventListener("click",()=>{if(!ready||busy)return;compact=!compact;draw();});
 $("refresh").addEventListener("click",()=>refresh());$("bottomRefresh").addEventListener("click",()=>refresh(true));
 $("composer").addEventListener("submit",async event=>{

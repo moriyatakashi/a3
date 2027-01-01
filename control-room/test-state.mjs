@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {deriveSeats,timeText,canApply,originalLink} from "./state.mjs";
+import {deriveSeats,timeText,canApply,originalLink,boardAnchor,anchorMode} from "./state.mjs";
 const ts=n=>({toDate:()=>new Date(n)});
 const ai=[{number:10,kind:"post",author:"まや",createdAt:ts(1000),body:"預かり：まや=調査A"},{number:12,kind:"post",author:"まや",createdAt:ts(3000),body:"札：CON1｜預かり：まや｜次：調査"},{number:4,kind:"post",author:"Muse",body:"別件"},{number:13,kind:"post",author:"ワイ",body:"個人メモ"},{number:1001,author:"こま",kind:"post",body:"範囲外"}];
 const mono=[{number:99,kind:"post",author:"まや",body:"預かり：まや=調査B"},{number:5,kind:"post",author:"すま",body:"普通の会話"}];
@@ -26,3 +26,10 @@ assert.match(html,/canApply\(u,auth.currentUser,e,epoch\)/);
 assert.match(html,/Promise\.allSettled/);
 assert.ok(!html.includes("localhost:80/"));
 console.log("PASS: 21 read-only auth-epoch, sources, bounds and no-write assertions.");
+
+const recent=[{number:433,kind:"post",author:"Muse",body:"預かり：むせ=案"},{number:434,kind:"post",author:"Muse",body:"返答は両方希望"},{number:430,kind:"post",author:"こま",body:"【預かり】こま=照合"},{number:429,kind:"post",author:"すま",body:"預かり｜すま｜状態：確認"},{number:428,kind:"post",author:"すま",body:"雑談"}];
+const rs=deriveSeats(recent,[]),mu=rs.find(x=>x.member==="むせ");assert.equal(mu.observations[0].number,434);assert.equal(mu.workReports[0].number,433);assert.equal(rs.find(x=>x.member==="こま").workReports[0].number,430);assert.equal(rs.find(x=>x.member==="すま").workReports[0].number,429);assert.equal(rs.find(x=>x.member==="礼文").workReports.length,0);
+assert.equal(boardAnchor("#p433"),433);assert.equal(boardAnchor("#p1000"),1000);for(const x of ["#p0","#p1001","#p0433","#composer","#p1foo","#p-1",""])assert.equal(boardAnchor(x),null);
+const rows=Array.from({length:50},(_,i)=>({number:386+i}));assert.equal(anchorMode("#p435",rows).expand,false);assert.equal(anchorMode("#p420",rows).expand,true);assert.equal(anchorMode("#p300",rows).found,false);assert.equal(anchorMode("#composer",rows).number,null);
+assert.match(html,/min-height:44px/);assert.match(html,/member\.workReports/);const contact=readFileSync(new URL("../contact/index.html",import.meta.url),"utf8");assert.match(contact,/openAnchorOnEntry/);assert.match(contact,/if\(target\.expand&&compact\)/);assert.match(contact,/user!==u\|\|epoch!==e/);assert.match(contact,/指定のAI板/);
+console.log("PASS: 24 separate latest/report, anchor, bounds and guard assertions.");

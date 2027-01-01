@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import {callScope} from "./thread-next.mjs";
+const html=fs.readFileSync(new URL("./index.html",import.meta.url),"utf8");
+const code=html.slice(html.indexOf("function callTargets("),html.indexOf('form.addEventListener("submit"'));
+assert(code.includes("async function callAIs"));
+const calls=[], elem={textContent:""};
+const ctx=vm.createContext({callScope,$:()=>elem,fetch:async (url,opts)=>{
+  calls.push(JSON.parse(opts.body)); return {ok:JSON.parse(opts.body).action==="bbs-call-maya"};
+}});
+vm.runInContext(code,ctx);
+const targets=(a,m)=>JSON.parse(JSON.stringify(ctx.callTargets(a,m)));
+assert.deepEqual(targets("ワイ","まや"),[]);
+assert.deepEqual(targets("まや","@まや"),[]);
+assert.deepEqual(targets("まや（転載）","@まや"),[]);
+assert.deepEqual(targets("すま","@すま"),[]);
+assert.deepEqual(targets("ワイ","@まや @まや"),[["まや","bbs-call-maya"]]);
+assert.deepEqual(targets("ワイ","＠すま @まや"),[["すま","bbs-call"],["まや","bbs-call-maya"]]);
+await ctx.callAIs(8,targets("ワイ","@まや"),2);assert.equal(calls.length,0);
+await ctx.callAIs(8,targets("ワイ","＠すま @まや"),1);
+assert.deepEqual(calls,[{action:"bbs-call",number:8},{action:"bbs-call-maya",number:8}]);
+assert.match(elem.textContent,/すまを起こせませんでした。 まやを起こしました。/);
+assert.match(elem.textContent,/レスは保存済み/);
+assert.match(html,/saved=true;const targets=callTargets\(author,message\);if\(targets.length\)callAIs\(n,targets,thread\)/);
+console.log("PASS 12 Maya wake UI checks");
